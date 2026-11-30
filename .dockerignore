@@ -1,0 +1,12 @@
+.git
+.env
+.env.*
+!.env.example
+node_modules
+.next
+out
+data
+*.db
+*.db-wal
+*.db-shm
+.superpowers
