@@ -115,7 +115,8 @@ export function startListening(opts: {
           pipeline.stop();
           if (cancelled) return;
           opts.onStateChange("thinking");
-          const blob = new Blob(chunks, { type: mimeType });
+          const cleanMime = mimeType.split(";")[0] || "audio/webm";
+          const blob = new Blob(chunks, { type: cleanMime });
           if (blob.size < 400) {
             opts.onError("No speech detected. Try speaking closer to the mic.");
             return;

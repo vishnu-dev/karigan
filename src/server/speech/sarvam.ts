@@ -23,9 +23,44 @@ export interface SarvamErrorInfo {
   fallbackToBrowser: boolean;
 }
 
+export function normalizeAudioMimeType(rawType?: string): string {
+  const base = (rawType ?? "").split(";")[0].trim().toLowerCase();
+  if (!base) return "audio/webm";
+  return base;
+}
+
+const MIME_TO_EXT: Record<string, string> = {
+  "audio/webm": "webm",
+  "video/webm": "webm",
+  "audio/ogg": "ogg",
+  "audio/opus": "opus",
+  "audio/wav": "wav",
+  "audio/x-wav": "wav",
+  "audio/mpeg": "mp3",
+  "audio/mp3": "mp3",
+  "audio/mp4": "m4a",
+  "audio/x-m4a": "m4a",
+  "audio/flac": "flac",
+  "audio/aac": "aac",
+};
+
+export async function normalizeAudioBlob(file: Blob): Promise<File> {
+  const cleanType = normalizeAudioMimeType(file.type);
+  const ext = MIME_TO_EXT[cleanType] ?? "webm";
+  const bytes = await file.arrayBuffer();
+  return new File([bytes], `utterance.${ext}`, { type: cleanType });
+}
+
 export function mapSarvamError(err: unknown): SarvamErrorInfo {
   if (err instanceof SarvamAIError) {
     const code = err.statusCode ?? 500;
+    const bodyMsg =
+      typeof err.body === "object" &&
+      err.body !== null &&
+      "error" in err.body &&
+      typeof (err.body as { error?: { message?: unknown } }).error?.message === "string"
+        ? (err.body as { error: { message: string } }).error.message
+        : null;
     if (code === 403) {
       return { status: 403, message: "Sarvam key invalid", fallbackToBrowser: false };
     }
@@ -35,7 +70,11 @@ export function mapSarvamError(err: unknown): SarvamErrorInfo {
     if (code === 429 || code >= 500) {
       return { status: code, message: "Sarvam temporarily unavailable — fell back to browser", fallbackToBrowser: true };
     }
-    return { status: code, message: `Sarvam error (${code})`, fallbackToBrowser: true };
+    return {
+      status: code,
+      message: bodyMsg ? `Sarvam error (${code}): ${bodyMsg}` : `Sarvam error (${code})`,
+      fallbackToBrowser: true,
+    };
   }
   return { status: 500, message: "Speech service error — fell back to browser", fallbackToBrowser: true };
 }
@@ -50,11 +89,12 @@ export async function transcribeAudio(
     throw new Error("SARVAM_API_KEY not set");
   }
 
+  const cleanFile = await normalizeAudioBlob(file);
   const model = (process.env.SARVAM_STT_MODEL?.trim() || "saaras:v4") as "saaras:v4";
   const langCode = (lang === "auto" ? "unknown" : `${lang}-IN`) as "unknown";
 
   const res = await client.speechToText.transcribe({
-    file,
+    file: cleanFile,
     model,
     mode: "codemix",
     language_code: langCode,
