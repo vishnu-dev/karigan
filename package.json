@@ -1,0 +1,24 @@
+{
+  "name": "karigan",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "sarvam:stt": "node --env-file-if-exists=.env scripts/sarvam-first-call.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vishnu-dev/karigan.git"
+  },
+  "keywords": [],
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/vishnu-dev/karigan/issues"
+  },
+  "homepage": "https://github.com/vishnu-dev/karigan#readme",
+  "private": "true",
+  "dependencies": {
+    "sarvamai": "^1.1.23"
+  }
+}
