@@ -2,7 +2,7 @@ services:
   karigan:
     build: .
     ports:
-      - "3000:3000"
+      - "3005:3000"
     environment:
       - SARVAM_API_KEY=${SARVAM_API_KEY:-}
       - SARVAM_STT_MODEL=${SARVAM_STT_MODEL:-saaras:v4}
