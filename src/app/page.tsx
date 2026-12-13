@@ -21,6 +21,7 @@ interface SessionPayload {
   supabaseUrl?: string | null;
   supabasePublishableKey?: string | null;
   demoEnabled?: boolean;
+  fakeOtpEnabled?: boolean;
   phone?: string | null;
   workshop?: WorkshopWithRoster;
   member?: Member;
@@ -152,6 +153,7 @@ export default function HomePage() {
         supabaseUrl={session.supabaseUrl ?? null}
         supabasePublishableKey={session.supabasePublishableKey ?? null}
         demoEnabled={Boolean(session.demoEnabled)}
+        fakeOtpEnabled={Boolean(session.fakeOtpEnabled)}
         onAuthenticated={() => loadBootstrap(null)}
         onStartDemo={handleStartDemo}
       />

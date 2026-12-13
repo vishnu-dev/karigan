@@ -12,6 +12,7 @@ export function AuthScreen({
   supabaseUrl,
   supabasePublishableKey,
   demoEnabled = false,
+  fakeOtpEnabled = false,
   onAuthenticated,
   onStartDemo,
 }: {
@@ -19,6 +20,7 @@ export function AuthScreen({
   supabaseUrl?: string | null;
   supabasePublishableKey?: string | null;
   demoEnabled?: boolean;
+  fakeOtpEnabled?: boolean;
   onAuthenticated: () => Promise<void>;
   onStartDemo: () => void;
 }) {
@@ -27,6 +29,7 @@ export function AuthScreen({
   const [otpInput, setOtpInput] = useState("");
   const [step, setStep] = useState<"phone" | "otp">("phone");
   const [normalizedPhone, setNormalizedPhone] = useState<string | null>(null);
+  const [otpHint, setOtpHint] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ui = getUi(lang);
@@ -39,6 +42,31 @@ export function AuthScreen({
       setError("Please enter a valid 10-digit Indian mobile number.");
       return;
     }
+
+    if (fakeOtpEnabled) {
+      setBusy(true);
+      try {
+        const res = await fetch("/api/auth/fake-otp", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "send", phone: e164 }),
+        });
+        const data = (await res.json().catch(() => ({}))) as { error?: string; hint?: string };
+        if (!res.ok) {
+          setError(data.error ?? "Could not send test OTP.");
+        } else {
+          setNormalizedPhone(e164);
+          setOtpHint(data.hint ?? "123456");
+          setStep("otp");
+        }
+      } catch {
+        setError("Network error. Please try again.");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
     const supabase = getSupabaseBrowserClient(supabaseUrl, supabasePublishableKey);
     if (!supabase || !supabaseConfigured) {
       setError("Authentication service is not configured yet. Please check SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY.");
@@ -67,6 +95,29 @@ export function AuthScreen({
       setError("Please enter the 6-digit OTP sent to your phone.");
       return;
     }
+
+    if (fakeOtpEnabled) {
+      setBusy(true);
+      try {
+        const res = await fetch("/api/auth/fake-otp", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "verify", phone: normalizedPhone, token: otpInput.trim() }),
+        });
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        if (!res.ok) {
+          setError(data.error ?? "OTP verification failed.");
+        } else {
+          await onAuthenticated();
+        }
+      } catch {
+        setError("Network error. Please retry.");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
     const supabase = getSupabaseBrowserClient(supabaseUrl, supabasePublishableKey);
     if (!supabase) return;
     setBusy(true);
@@ -177,6 +228,11 @@ export function AuthScreen({
               </form>
             ) : (
               <form onSubmit={handleVerifyOtp} className="space-y-3.5">
+                {otpHint && (
+                  <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900">
+                    Test OTP mode: enter <strong>{otpHint}</strong>
+                  </div>
+                )}
                 <div>
                   <label className="block text-xs font-semibold text-stone-700 mb-1.5">
                     {ui.otpLabel}

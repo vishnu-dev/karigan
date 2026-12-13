@@ -20,4 +20,6 @@ services:
       - GEMINI_MODEL=${GEMINI_MODEL:-gemini-flash-latest}
       - KARIGAN_DAILY_AI_LIMIT=${KARIGAN_DAILY_AI_LIMIT:-150}
       - ENABLE_DEMO_MODE=${ENABLE_DEMO_MODE:-false}
+      - ENABLE_FAKE_OTP=${ENABLE_FAKE_OTP:-true}
+      - FAKE_OTP_CODE=${FAKE_OTP_CODE:-123456}
     restart: unless-stopped

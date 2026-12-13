@@ -14,6 +14,7 @@ export async function GET(req: NextRequest) {
       supabaseUrl: session.supabaseConfigured ? getSupabaseUrl() : null,
       supabasePublishableKey: session.supabaseConfigured ? getSupabasePublishableKey() : null,
       demoEnabled: process.env.ENABLE_DEMO_MODE === "true",
+      fakeOtpEnabled: process.env.ENABLE_FAKE_OTP === "true",
     });
   }
 
