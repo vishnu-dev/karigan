@@ -68,18 +68,17 @@ export async function POST(req: NextRequest) {
     const email = deriveSyntheticEmail(phone);
     const password = derivePassword(phone, secretKey);
 
-    // Ensure user exists in Supabase Auth with confirmed phone + email
+    // Ensure user exists in Supabase Auth (store phone in user_metadata to avoid requiring an SMS provider)
     const { error: createErr } = await admin.auth.admin.createUser({
       email,
-      phone,
       password,
       email_confirm: true,
-      phone_confirm: true,
+      user_metadata: { phone },
     });
 
     if (createErr && !/already/i.test(createErr.message)) {
       console.error(JSON.stringify({ level: "error", component: "auth.fake-otp", message: createErr.message }));
-      return NextResponse.json({ error: "Could not provision test user." }, { status: 500 });
+      return NextResponse.json({ error: createErr.message || "Could not provision test user." }, { status: 500 });
     }
 
     const ssr = await createSupabaseServerClient();
@@ -93,15 +92,18 @@ export async function POST(req: NextRequest) {
     if (signInErr) {
       const { data: listData } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
       const existing = listData?.users?.find(
-        (u) => u.email === email || u.phone === phone || u.phone === phone.replace(/^\+/, ""),
+        (u) =>
+          u.email === email ||
+          u.phone === phone ||
+          u.phone === phone.replace(/^\+/, "") ||
+          u.user_metadata?.phone === phone,
       );
       if (existing) {
         await admin.auth.admin.updateUserById(existing.id, {
           email,
-          phone,
           password,
           email_confirm: true,
-          phone_confirm: true,
+          user_metadata: { ...(existing.user_metadata ?? {}), phone },
         });
         const retry = await ssr.auth.signInWithPassword({ email, password });
         signInErr = retry.error;

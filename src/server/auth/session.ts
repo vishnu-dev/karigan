@@ -98,7 +98,10 @@ export async function resolveSession(req: NextRequest): Promise<ResolvedSession>
   }
 
   const store = getProductionStore();
-  const phone = normalizePhoneE164(user.phone ?? null);
+  const rawPhone =
+    user.phone ??
+    (typeof user.user_metadata?.phone === "string" ? user.user_metadata.phone : null);
+  const phone = normalizePhoneE164(rawPhone);
 
   // Match by auth_user_id first; if worker was pre-added by leader via phone, auto-link!
   let member = await store.getMemberByAuthUserId(user.id);
