@@ -89,18 +89,20 @@ export async function transcribeAudioWithGemini(
     throw new Error("GEMINI_API_KEY not set");
   }
 
-  const cleanMime = normalizeAudioMimeType(file.type);
+  let cleanMime = normalizeAudioMimeType(file.type);
+  if (cleanMime === "video/webm") cleanMime = "audio/webm";
+  if (cleanMime === "video/mp4") cleanMime = "audio/mp4";
+
   const bytes = Buffer.from(await file.arrayBuffer());
   const base64Audio = bytes.toString("base64");
-  const model = process.env.GEMINI_STT_MODEL?.trim() || process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
+  const model = process.env.GEMINI_STT_MODEL?.trim() || process.env.GEMINI_MODEL?.trim() || "gemini-flash-latest";
 
   const langHint = lang === "auto" ? "English, Hindi, Tamil, Kannada, Telugu, Malayalam, or code-mixed (Tanglish/Hinglish)" : lang;
   const prompt = [
-    "Transcribe the spoken audio accurately verbatim.",
+    "Transcribe the spoken audio accurately verbatim. Output ONLY the exact spoken words, nothing else.",
     `Expected language(s): ${langHint}.`,
     keyterms.length > 0 ? `Domain vocabulary / names: ${keyterms.slice(0, 50).join(", ")}.` : "",
-    'Return ONLY valid JSON: {"text":"exact transcript","language":"en|hi|ta|kn|te|ml","confidence":0.95}.',
-    "If there is no speech or only noise, return {\"text\":\"\",\"language\":\"en\",\"confidence\":0.1}.",
+    "If there is no speech or only background noise, output an empty string.",
   ]
     .filter(Boolean)
     .join(" ");
@@ -117,27 +119,16 @@ export async function transcribeAudioWithGemini(
           ],
         },
       ],
-      config: {
-        responseMimeType: "application/json",
-        temperature: 0,
-      },
     }),
     "Gemini STT",
   );
 
-  const raw = res.text?.trim();
-  if (!raw) return { text: "", language: null, languageProb: 0.2 };
-
-  try {
-    const parsed = JSON.parse(raw) as { text?: string; language?: string; confidence?: number };
-    return {
-      text: (parsed.text ?? "").trim(),
-      language: parsed.language ?? null,
-      languageProb: typeof parsed.confidence === "number" ? parsed.confidence : 0.9,
-    };
-  } catch {
-    return { text: raw, language: null, languageProb: 0.85 };
-  }
+  const text = (res.text ?? "").trim();
+  return {
+    text,
+    language: lang === "auto" ? null : lang,
+    languageProb: text.length > 0 ? 0.92 : 0.2,
+  };
 }
 
 export async function synthesizeSpeechWithGemini(

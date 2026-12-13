@@ -31,7 +31,7 @@ export async function GET() {
     gemini: isGeminiEnabled(),
     sttModel:
       voiceEngine === "gemini"
-        ? process.env.GEMINI_STT_MODEL?.trim() || "gemini-2.5-flash"
+        ? process.env.GEMINI_STT_MODEL?.trim() || process.env.GEMINI_MODEL?.trim() || "gemini-flash-latest"
         : process.env.SARVAM_STT_MODEL?.trim() || "saaras:v4",
     ttsModel:
       voiceEngine === "gemini"

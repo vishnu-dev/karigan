@@ -78,7 +78,10 @@ export async function POST(req: NextRequest) {
     const msg = err instanceof Error ? err.message : "Transcription failed";
     console.error(JSON.stringify({ level: "error", component: "api.transcribe.gemini", message: msg }));
     return NextResponse.json(
-      { error: "Gemini STT temporarily unavailable — fell back to browser", fallbackToBrowser: true },
+      {
+        error: `Gemini STT unavailable (${msg.slice(0, 100)}) — fell back to browser`,
+        fallbackToBrowser: true,
+      },
       { status: 502 },
     );
   }
