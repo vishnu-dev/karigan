@@ -141,7 +141,7 @@ export function AuthScreen({
 
   return (
     <div className="flex-1 flex flex-col bg-[#faf7f2]">
-      <header className="bg-gradient-to-br from-indigo-950 via-indigo-900 to-indigo-800 text-white px-5 pt-9 pb-7 rounded-b-3xl shadow-lg">
+      <header className="sticky top-0 z-30 bg-gradient-to-br from-indigo-950 via-indigo-900 to-indigo-800 text-white px-5 pt-9 pb-7 rounded-b-3xl shadow-lg">
         <div className="flex items-center justify-between">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-widest text-saffron-400">

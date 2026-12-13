@@ -69,7 +69,7 @@ export function OnboardingScreen({
 
   return (
     <div className="flex-1 flex flex-col bg-[#faf7f2]">
-      <header className="bg-indigo-900 text-white px-5 pt-7 pb-5 rounded-b-3xl shadow-md">
+      <header className="sticky top-0 z-30 bg-indigo-900 text-white px-5 pt-7 pb-5 rounded-b-3xl shadow-md">
         <div className="flex items-center justify-between">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-widest text-saffron-500">

@@ -468,10 +468,10 @@ export function ChatScreen({
       : ["What's my next task?", "Cutting completed", "Stitching started"];
 
   return (
-    <div className="flex-1 flex flex-col h-dvh bg-[#faf7f2] relative">
+    <div className="flex-1 flex flex-col h-dvh overflow-hidden bg-[#faf7f2] relative">
       {/* Offline banner */}
       {!online && (
-        <div className="bg-rose-700 text-white px-3 py-1.5 text-[11px] font-semibold flex items-center justify-center gap-1.5">
+        <div className="bg-rose-700 text-white px-3 py-1.5 text-[11px] font-semibold flex items-center justify-center gap-1.5 shrink-0">
           <WifiOff className="w-3.5 h-3.5" />
           <span>{ui.offlineBanner}</span>
         </div>
@@ -479,7 +479,7 @@ export function ChatScreen({
 
       {/* Demo Sandbox banner */}
       {isDemo && (
-        <div className="bg-amber-100 border-b border-amber-300 px-3 py-1.5 text-[11px] text-amber-950 flex items-center justify-between">
+        <div className="bg-amber-100 border-b border-amber-300 px-3 py-1.5 text-[11px] text-amber-950 flex items-center justify-between shrink-0">
           <span className="font-semibold">{ui.demoBanner}</span>
           <button
             type="button"
@@ -492,7 +492,7 @@ export function ChatScreen({
       )}
 
       {/* Top Bar */}
-      <header className="bg-indigo-900 text-white px-3.5 pt-3.5 pb-3 shadow-md shrink-0">
+      <header className="sticky top-0 z-30 bg-indigo-900 text-white px-3.5 pt-3.5 pb-3 shadow-md shrink-0">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
@@ -621,7 +621,7 @@ export function ChatScreen({
       )}
 
       {/* Conversation Feed */}
-      <main className="flex-1 overflow-y-auto px-3.5 py-4 space-y-3">
+      <main className="min-h-0 flex-1 overflow-y-auto px-3.5 py-4 space-y-3">
         {hasMore && (
           <div className="text-center">
             <button
