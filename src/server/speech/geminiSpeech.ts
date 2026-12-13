@@ -45,11 +45,17 @@ function getClient(): GoogleGenAI | null {
 }
 
 function withTimeout<T>(promise: Promise<T>, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([
-    promise,
-    new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error(`${label} timed out after ${GEMINI_SPEECH_TIMEOUT_MS}ms`)), GEMINI_SPEECH_TIMEOUT_MS),
-    ),
+    promise.finally(() => {
+      if (timer) clearTimeout(timer);
+    }),
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error(`${label} timed out after ${GEMINI_SPEECH_TIMEOUT_MS}ms`)),
+        GEMINI_SPEECH_TIMEOUT_MS,
+      );
+    }),
   ]);
 }
 

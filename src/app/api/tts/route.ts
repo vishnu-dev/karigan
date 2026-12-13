@@ -14,6 +14,7 @@ import {
   mapSarvamError,
   synthesizeSpeech as synthesizeWithSarvam,
 } from "@/server/speech/sarvam";
+import { buildTtsCacheKey, getOrSynthesizeTts } from "@/server/speech/ttsCache";
 
 const TtsSchema = z.object({
   text: z.string().min(1).max(2500),
@@ -30,7 +31,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Cloud TTS unavailable", fallbackToBrowser: true }, { status: 503 });
   }
 
-  const session = await resolveSession(req);
+  const [session, rawBody] = await Promise.all([
+    resolveSession(req),
+    req.json().catch(() => null),
+  ]);
   const isOnboarding = session.kind === "needs_onboarding";
   if (!isActiveSession(session) && !isOnboarding) {
     return NextResponse.json({ error: "Authentication required" }, { status: 401 });
@@ -41,7 +45,7 @@ export async function POST(req: NextRequest) {
     : session.kind === "demo"
       ? `tts:demo:${getClientIp(req.headers)}`
       : `tts:${session.workshop.id}`;
-  const rlLimit = isOnboarding ? 30 : session.kind === "demo" ? 20 : 60;
+  const rlLimit = isOnboarding ? 60 : session.kind === "demo" ? 45 : 120;
   const rl = checkRateLimit(rlKey, rlLimit, 60 * 1000);
   if (!rl.allowed) {
     return NextResponse.json(
@@ -63,21 +67,35 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const body = TtsSchema.parse(await req.json());
+    const body = TtsSchema.parse(rawBody);
+    const normalizedText = body.text.trim();
 
     if (useGemini) {
       if (body.speaker && !isValidGeminiVoice(body.speaker)) {
         return NextResponse.json({ error: "Unsupported Gemini voice" }, { status: 400 });
       }
-      const { audio, contentType } = await synthesizeSpeechWithGemini(body.text, body.lang, body.speaker);
-      if (isActiveSession(session) && todayIso) {
-        await session.store.incrementDailyUsage(session.workshop.id, todayIso, "tts");
+      const effectiveVoice = body.speaker || process.env.GEMINI_TTS_VOICE?.trim() || "Kore";
+      const cacheKey = buildTtsCacheKey("gemini", effectiveVoice, body.lang, normalizedText);
+      const { audio, contentType, cacheHit } = await getOrSynthesizeTts(cacheKey, () =>
+        synthesizeSpeechWithGemini(normalizedText, body.lang, body.speaker),
+      );
+      if (!cacheHit && isActiveSession(session) && todayIso) {
+        void session.store.incrementDailyUsage(session.workshop.id, todayIso, "tts").catch((e) => {
+          console.warn(
+            JSON.stringify({
+              level: "warn",
+              component: "api.tts",
+              message: `usage increment failed: ${e instanceof Error ? e.message : "unknown"}`,
+            }),
+          );
+        });
       }
       return new NextResponse(new Uint8Array(audio), {
         status: 200,
         headers: {
           "Content-Type": contentType,
           "Cache-Control": "private, max-age=300",
+          "X-TTS-Cache": cacheHit ? "HIT" : "MISS",
         },
       });
     }
@@ -85,15 +103,29 @@ export async function POST(req: NextRequest) {
     if (body.speaker && !isValidSarvamSpeaker(body.speaker)) {
       return NextResponse.json({ error: "Unsupported TTS speaker" }, { status: 400 });
     }
-    const mp3 = await synthesizeWithSarvam(body.text, body.lang, body.speaker);
-    if (isActiveSession(session) && todayIso) {
-      await session.store.incrementDailyUsage(session.workshop.id, todayIso, "tts");
+    const effectiveSpeaker = body.speaker?.trim().toLowerCase() || process.env.SARVAM_TTS_SPEAKER?.trim().toLowerCase() || "priya";
+    const cacheKey = buildTtsCacheKey("sarvam", effectiveSpeaker, body.lang, normalizedText);
+    const { audio: mp3, contentType, cacheHit } = await getOrSynthesizeTts(cacheKey, async () => ({
+      audio: await synthesizeWithSarvam(normalizedText, body.lang, body.speaker),
+      contentType: "audio/mpeg",
+    }));
+    if (!cacheHit && isActiveSession(session) && todayIso) {
+      void session.store.incrementDailyUsage(session.workshop.id, todayIso, "tts").catch((e) => {
+        console.warn(
+          JSON.stringify({
+            level: "warn",
+            component: "api.tts",
+            message: `usage increment failed: ${e instanceof Error ? e.message : "unknown"}`,
+          }),
+        );
+      });
     }
     return new NextResponse(new Uint8Array(mp3), {
       status: 200,
       headers: {
-        "Content-Type": "audio/mpeg",
+        "Content-Type": contentType,
         "Cache-Control": "private, max-age=300",
+        "X-TTS-Cache": cacheHit ? "HIT" : "MISS",
       },
     });
   } catch (err) {

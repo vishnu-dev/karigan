@@ -269,9 +269,8 @@ export function ChatScreen({
           onMemberUpdated({ language: data.language });
         }
 
-        await loadMessages(activeDemo);
-
         if (meta?.autoSpeak !== false && data.text) {
+          // Start TTS immediately in parallel with refreshing the message list
           void speakText({
             text: data.text,
             lang: data.language ?? member.language,
@@ -287,7 +286,9 @@ export function ChatScreen({
             },
             onNotice: (msg) => setNotice(msg),
           });
+          void loadMessages(activeDemo);
         } else {
+          await loadMessages(activeDemo);
           setPhase("idle");
         }
       } catch {
@@ -390,7 +391,7 @@ export function ChatScreen({
         if (data.language && data.language !== member.language) {
           onMemberUpdated({ language: data.language });
         }
-        await loadMessages(demo);
+        void loadMessages(demo);
         return data.text ?? data.error ?? "Done.";
       },
       onError: (msg) => {
