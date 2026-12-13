@@ -806,7 +806,12 @@ export class SupabaseStore implements KariganStore {
     const rows = (data ?? []) as ChatMessage[];
     const hasMore = rows.length > limit;
     const pageDesc = hasMore ? rows.slice(0, limit) : rows;
-    const messages = pageDesc.reverse();
+    const messages = pageDesc.reverse().sort((a, b) => {
+      const cmp = new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+      if (cmp !== 0) return cmp;
+      if (a.role === b.role) return 0;
+      return a.role === "user" ? -1 : 1;
+    });
     const nextCursor = hasMore && messages.length > 0 ? messages[0].id : null;
     return { messages, hasMore, nextCursor };
   }

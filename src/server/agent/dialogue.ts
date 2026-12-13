@@ -644,7 +644,7 @@ export async function handleUtterance(
       language: lang,
       confidence: null,
       sttEngine: null,
-      now,
+      now: new Date(now.getTime() + 1),
     });
     return {
       text: replyText,

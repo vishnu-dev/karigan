@@ -125,4 +125,21 @@ describe("MVP Production Hardening", () => {
     const linked = await store.linkMemberAuthUser(added.id, "auth-worker-1");
     expect(linked?.auth_user_id).toBe("auth-worker-1");
   });
+
+  it("saves user message strictly before assistant reply", async () => {
+    const store = new MemoryStore(true);
+    const { handleUtterance } = await import("@/server/agent/dialogue");
+    await handleUtterance(store, "mem-murugan", "Give me the weekly summary", {
+      confidence: 0.95,
+      engine: "text",
+      now: new Date("2026-12-01T10:00:00Z"),
+    });
+    const page = await store.listMessages("mem-murugan", { limit: 10 });
+    expect(page.messages).toHaveLength(2);
+    expect(page.messages[0].role).toBe("user");
+    expect(page.messages[1].role).toBe("assistant");
+    expect(new Date(page.messages[1].created_at).getTime()).toBeGreaterThan(
+      new Date(page.messages[0].created_at).getTime(),
+    );
+  });
 });
