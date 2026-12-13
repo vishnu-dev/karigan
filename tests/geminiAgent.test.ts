@@ -197,4 +197,61 @@ describe("Gemini tool-calling conversational agent", () => {
     }
     expect((await store.listOrders("ws-tailoring")).length).toBe(beforeCount + 1);
   });
+
+  it("strictly instructs Gemini to reply in the selected language and refreshes prompt after switch_language", async () => {
+    await store.updateMember("mem-murugan", "ws-tailoring", { language: "ta" });
+
+    const seenInstructions: string[] = [];
+    let callIdx = 0;
+    const responses: GeminiGenerateResponse[] = [
+      { functionCalls: [{ name: "switch_language", args: { language: "hi" } }] },
+      { text: "हिन्दी में बदल दिया गया है।" },
+    ];
+
+    const capturingClient: GeminiLikeClient = {
+      models: {
+        generateContent: async (params) => {
+          const cfg = params.config as { systemInstruction?: string } | undefined;
+          if (cfg?.systemInstruction) seenInstructions.push(cfg.systemInstruction);
+          return responses[callIdx++];
+        },
+      },
+    };
+
+    const res = await handleUtterance(store, "mem-murugan", "Switch to Hindi please", {
+      confidence: 0.95,
+      engine: "text",
+      now: FIXED_NOW,
+      geminiClient: capturingClient,
+    });
+
+    expect(seenInstructions.length).toBe(2);
+    expect(seenInstructions[0]).toContain("Tamil (தமிழ்) in Tamil script");
+    expect(seenInstructions[0]).toContain("LANGUAGE RULE (STRICT)");
+    expect(seenInstructions[1]).toContain("Hindi (हिन्दी) in Devanagari script");
+    expect(res.language).toBe("hi");
+    expect(res.text).toBe("हिन्दी में बदल दिया गया है।");
+  });
+
+  it("returns localized deterministic Q&A replies in the selected language when Gemini is unavailable", async () => {
+    await store.updateMember("mem-murugan", "ws-tailoring", { language: "hi" });
+
+    const teamRes = await handleUtterance(store, "mem-murugan", "who is on my team?", {
+      confidence: 0.95,
+      engine: "text",
+      now: FIXED_NOW,
+      geminiClient: null,
+    });
+    expect(teamRes.language).toBe("hi");
+    expect(teamRes.text).toContain("आपकी टीम:");
+
+    const dueRes = await handleUtterance(store, "mem-murugan", "when is TL-101 due?", {
+      confidence: 0.95,
+      engine: "text",
+      now: FIXED_NOW,
+      geminiClient: null,
+    });
+    expect(dueRes.language).toBe("hi");
+    expect(dueRes.text).toContain("डिलीवरी तारीख");
+  });
 });

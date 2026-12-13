@@ -246,6 +246,7 @@ export function ChatScreen({
             confidence: meta?.confidence,
             engine: meta?.engine ?? "text",
             snr: meta?.snr,
+            ...(meta?.demoOverride ? {} : { language: member.language }),
           }),
         });
         const data = (await res.json().catch(() => ({}))) as {
@@ -378,9 +379,17 @@ export function ChatScreen({
         const res = await fetch("/api/chat", {
           method: "POST",
           headers: buildApiHeaders(demo, { "Content-Type": "application/json" }),
-          body: JSON.stringify({ text: utteranceText, engine: "gemini-live", confidence: 0.96 }),
+          body: JSON.stringify({
+            text: utteranceText,
+            engine: "gemini-live",
+            confidence: 0.96,
+            language: member.language,
+          }),
         });
-        const data = (await res.json().catch(() => ({}))) as { text?: string; error?: string };
+        const data = (await res.json().catch(() => ({}))) as { text?: string; language?: Lang; error?: string };
+        if (data.language && data.language !== member.language) {
+          onMemberUpdated({ language: data.language });
+        }
         await loadMessages(demo);
         return data.text ?? data.error ?? "Done.";
       },
@@ -395,7 +404,7 @@ export function ChatScreen({
         setInterim("");
       },
     });
-  }, [liveActive, ttsSpeaker, demo, loadMessages]);
+  }, [liveActive, ttsSpeaker, demo, member.language, onMemberUpdated, loadMessages]);
 
   const handleMicTap = () => {
     if (phase === "listening") {

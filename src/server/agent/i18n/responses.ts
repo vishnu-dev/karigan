@@ -28,9 +28,35 @@ export interface Phrases {
   dueLabel: string;
   measurementsLabel: string;
   assigningLabel: string;
+  customerFieldLabel: string;
+  productFieldLabel: string;
   assignSummary: (stage: string, code: string, customer: string, product: string, assignee: string, dueStr: string) => string;
   progressSummary: (code: string, customer: string, product: string, desc: string) => string;
   deliverSummary: (code: string, customer: string, product: string) => string;
+  qaTeamLeader: (workers: string, teamSuffix: string) => string;
+  qaTeamWorker: (names: string) => string;
+  qaNoWorkers: string;
+  qaTeamSuffix: (teams: string) => string;
+  qaWorkerFree: string;
+  qaWorkerOpen: (count: number) => string;
+  qaCustomerPhone: (name: string, phone: string) => string;
+  qaNoCustomerPhone: (name: string) => string;
+  qaWorkerNoTasks: (name: string) => string;
+  qaWorkerTasks: (name: string, count: number, listStr: string) => string;
+  qaNoMeasurements: (label: string) => string;
+  qaMeasurements: (label: string, mStr: string) => string;
+  qaNoDueDate: (label: string) => string;
+  qaDueDate: (label: string, dateStr: string) => string;
+  qaNoMaterials: (label: string) => string;
+  qaMaterials: (label: string, materials: string) => string;
+  qaNoOrderTasks: (label: string) => string;
+  qaOrderTasks: (label: string, tStr: string) => string;
+  qaOrderStatus: (label: string, status: string, dueStr: string, tStr: string) => string;
+  qaStatusLabel: string;
+  qaQtyLabel: string;
+  qaMaterialsLabel: string;
+  qaTasksLabel: string;
+  qaUnassigned: string;
 }
 
 const TEMPLATES: Record<Lang, Phrases> = {
@@ -63,12 +89,38 @@ const TEMPLATES: Record<Lang, Phrases> = {
     dueLabel: "due",
     measurementsLabel: "measurements",
     assigningLabel: "assigning",
+    customerFieldLabel: "customer name",
+    productFieldLabel: "item or product",
     assignSummary: (stage, code, customer, product, assignee, dueStr) =>
       `Assign ${stage} for ${code} (${customer}'s ${product}) to ${assignee}${dueStr}.`,
     progressSummary: (code, customer, product, desc) =>
       `Update ${code} (${customer}'s ${product}): ${desc}.`,
     deliverSummary: (code, customer, product) =>
       `Mark order ${code} (${customer}'s ${product}) as Delivered.`,
+    qaTeamLeader: (workers, teamSuffix) => `Your team: ${workers}.${teamSuffix}`,
+    qaTeamWorker: (names) => `Workshop team: ${names}.`,
+    qaNoWorkers: "No workers added yet.",
+    qaTeamSuffix: (teams) => ` Teams: ${teams}.`,
+    qaWorkerFree: "free",
+    qaWorkerOpen: (count) => `${count} open`,
+    qaCustomerPhone: (name, phone) => `${name}'s phone number is ${phone}.`,
+    qaNoCustomerPhone: (name) => `No phone number is saved for ${name} yet.`,
+    qaWorkerNoTasks: (name) => `${name} has no open tasks right now.`,
+    qaWorkerTasks: (name, count, listStr) => `${name} has ${count} open ${count === 1 ? "task" : "tasks"}: ${listStr}.`,
+    qaNoMeasurements: (label) => `No measurements are recorded for ${label}.`,
+    qaMeasurements: (label, mStr) => `Measurements for ${label}: ${mStr}.`,
+    qaNoDueDate: (label) => `No due date is set for ${label}.`,
+    qaDueDate: (label, dateStr) => `${label} is due on ${dateStr}.`,
+    qaNoMaterials: (label) => `No materials are recorded for ${label}.`,
+    qaMaterials: (label, materials) => `${label} uses ${materials}.`,
+    qaNoOrderTasks: (label) => `No tasks are assigned yet for ${label}.`,
+    qaOrderTasks: (label, tStr) => `${label} tasks: ${tStr}.`,
+    qaOrderStatus: (label, status, dueStr, tStr) => `${label} is currently ${status}.${dueStr}${tStr}`,
+    qaStatusLabel: "status",
+    qaQtyLabel: "qty",
+    qaMaterialsLabel: "materials",
+    qaTasksLabel: "tasks",
+    qaUnassigned: "Unassigned",
   },
   ta: {
     lowConfidence: "சரியாகக் கேட்கவில்லை. அமைதியான இடத்தில் மீண்டும் சொல்லுங்கள் அல்லது திருத்துங்கள்.",
@@ -99,12 +151,38 @@ const TEMPLATES: Record<Lang, Phrases> = {
     dueLabel: "தேதி",
     measurementsLabel: "அளவுகள்",
     assigningLabel: "வேலை",
+    customerFieldLabel: "வாடிக்கையாளர் பெயர்",
+    productFieldLabel: "பொருள் அல்லது ஆடை",
     assignSummary: (stage, code, customer, product, assignee, dueStr) =>
       `${code} (${customer} - ${product}) ${stage} வேலையை ${assignee} அவர்களுக்கு ஒதுக்கலாமா${dueStr}.`,
     progressSummary: (code, customer, product, desc) =>
       `${code} (${customer} - ${product}) நிலை: ${desc}.`,
     deliverSummary: (code, customer, product) =>
       `${code} (${customer} - ${product}) ஆர்டரை டெலிவரி ஆனதாகக் குறிக்கலாமா.`,
+    qaTeamLeader: (workers, teamSuffix) => `உங்கள் குழு: ${workers}.${teamSuffix}`,
+    qaTeamWorker: (names) => `பட்டறை குழு: ${names}.`,
+    qaNoWorkers: "இன்னும் பணியாளர்கள் சேர்க்கப்படவில்லை.",
+    qaTeamSuffix: (teams) => ` குழுக்கள்: ${teams}.`,
+    qaWorkerFree: "காலி",
+    qaWorkerOpen: (count) => `${count} நிலுவை`,
+    qaCustomerPhone: (name, phone) => `${name} தொலைபேசி எண்: ${phone}.`,
+    qaNoCustomerPhone: (name) => `${name} தொலைபேசி எண் இன்னும் சேமிக்கப்படவில்லை.`,
+    qaWorkerNoTasks: (name) => `${name} அவர்களுக்கு இப்போது நிலுவை வேலைகள் இல்லை.`,
+    qaWorkerTasks: (name, count, listStr) => `${name} அவர்களுக்கு ${count} நிலுவை வேலைகள் உள்ளன: ${listStr}.`,
+    qaNoMeasurements: (label) => `${label} அளவுகள் இன்னும் பதிவு செய்யப்படவில்லை.`,
+    qaMeasurements: (label, mStr) => `${label} அளவுகள்: ${mStr}.`,
+    qaNoDueDate: (label) => `${label} க்கு டெலிவரி தேதி அமைக்கப்படவில்லை.`,
+    qaDueDate: (label, dateStr) => `${label} டெலிவரி தேதி: ${dateStr}.`,
+    qaNoMaterials: (label) => `${label} க்கு பொருட்கள் பதிவு செய்யப்படவில்லை.`,
+    qaMaterials: (label, materials) => `${label} பொருள்: ${materials}.`,
+    qaNoOrderTasks: (label) => `${label} க்கு இன்னும் வேலைகள் ஒதுக்கப்படவில்லை.`,
+    qaOrderTasks: (label, tStr) => `${label} வேலைகள்: ${tStr}.`,
+    qaOrderStatus: (label, status, dueStr, tStr) => `${label} தற்போதைய நிலை: ${status}.${dueStr}${tStr}`,
+    qaStatusLabel: "நிலை",
+    qaQtyLabel: "எண்ணிக்கை",
+    qaMaterialsLabel: "பொருட்கள்",
+    qaTasksLabel: "வேலைகள்",
+    qaUnassigned: "ஒதுக்கப்படவில்லை",
   },
   hi: {
     lowConfidence: "साफ़ सुनाई नहीं दिया। कृपया शांत जगह से दोबारा बोलें या टेक्स्ट संपादित करें।",
@@ -135,12 +213,38 @@ const TEMPLATES: Record<Lang, Phrases> = {
     dueLabel: "तारीख",
     measurementsLabel: "नाप",
     assigningLabel: "काम",
+    customerFieldLabel: "ग्राहक का नाम",
+    productFieldLabel: "सामान या कपड़ा",
     assignSummary: (stage, code, customer, product, assignee, dueStr) =>
       `${code} (${customer} का ${product}) का ${stage} काम ${assignee} को दें${dueStr}।`,
     progressSummary: (code, customer, product, desc) =>
       `${code} (${customer} का ${product}) अपडेट: ${desc}।`,
     deliverSummary: (code, customer, product) =>
       `ऑर्डर ${code} (${customer} का ${product}) को डिलीवर मार्क करें।`,
+    qaTeamLeader: (workers, teamSuffix) => `आपकी टीम: ${workers}।${teamSuffix}`,
+    qaTeamWorker: (names) => `वर्कशॉप टीम: ${names}।`,
+    qaNoWorkers: "अभी कोई कारीगर नहीं जोड़ा गया है।",
+    qaTeamSuffix: (teams) => ` टीमें: ${teams}।`,
+    qaWorkerFree: "फ़्री",
+    qaWorkerOpen: (count) => `${count} बाकी`,
+    qaCustomerPhone: (name, phone) => `${name} का फ़ोन नंबर ${phone} है।`,
+    qaNoCustomerPhone: (name) => `${name} का फ़ोन नंबर अभी सेव नहीं है।`,
+    qaWorkerNoTasks: (name) => `${name} के पास अभी कोई बाकी काम नहीं है।`,
+    qaWorkerTasks: (name, count, listStr) => `${name} के ${count} काम बाकी हैं: ${listStr}।`,
+    qaNoMeasurements: (label) => `${label} के लिए कोई नाप दर्ज नहीं है।`,
+    qaMeasurements: (label, mStr) => `${label} के नाप: ${mStr}।`,
+    qaNoDueDate: (label) => `${label} की डिलीवरी तारीख तय नहीं है।`,
+    qaDueDate: (label, dateStr) => `${label} की डिलीवरी तारीख ${dateStr} है।`,
+    qaNoMaterials: (label) => `${label} के लिए कोई मटेरियल दर्ज नहीं है।`,
+    qaMaterials: (label, materials) => `${label} में ${materials} इस्तेमाल हो रहा है।`,
+    qaNoOrderTasks: (label) => `${label} के लिए अभी कोई काम असाइन नहीं है।`,
+    qaOrderTasks: (label, tStr) => `${label} के काम: ${tStr}।`,
+    qaOrderStatus: (label, status, dueStr, tStr) => `${label} की वर्तमान स्थिति ${status} है।${dueStr}${tStr}`,
+    qaStatusLabel: "स्थिति",
+    qaQtyLabel: "मात्रा",
+    qaMaterialsLabel: "मटेरियल",
+    qaTasksLabel: "काम",
+    qaUnassigned: "असाइन नहीं",
   },
   kn: {
     lowConfidence: "ಸ್ಪಷ್ಟವಾಗಿ ಕೇಳಿಸಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಶಾಂತ ಸ್ಥಳದಲ್ಲಿ ಮತ್ತೆ ಹೇಳಿ.",
@@ -171,12 +275,38 @@ const TEMPLATES: Record<Lang, Phrases> = {
     dueLabel: "ದಿನಾಂಕ",
     measurementsLabel: "ಅಳತೆ",
     assigningLabel: "ಕೆಲಸ",
+    customerFieldLabel: "ಗ್ರಾಹಕರ ಹೆಸರು",
+    productFieldLabel: "ವಸ್ತು ಅಥವಾ ಉತ್ಪನ್ನ",
     assignSummary: (stage, code, customer, product, assignee, dueStr) =>
       `${code} (${customer} - ${product}) ${stage} ಕೆಲಸವನ್ನು ${assignee} ಅವರಿಗೆ ನೀಡಲಾಗಿದೆ${dueStr}.`,
     progressSummary: (code, customer, product, desc) =>
       `${code} (${customer} - ${product}) ಸ್ಥಿತಿ: ${desc}.`,
     deliverSummary: (code, customer, product) =>
       `ಆರ್ಡರ್ ${code} (${customer} - ${product}) ಡೆಲಿವರಿ ಆಯಿತು ಎಂದು ಗುರುತಿಸಿ.`,
+    qaTeamLeader: (workers, teamSuffix) => `ನಿಮ್ಮ ತಂಡ: ${workers}.${teamSuffix}`,
+    qaTeamWorker: (names) => `ಕಾರ್ಯಾಗಾರ ತಂಡ: ${names}.`,
+    qaNoWorkers: "ಇನ್ನೂ ಯಾವುದೇ ಕಾರ್ಮಿಕರನ್ನು ಸೇರಿಸಲಾಗಿಲ್ಲ.",
+    qaTeamSuffix: (teams) => ` ತಂಡಗಳು: ${teams}.`,
+    qaWorkerFree: "ಖಾಲಿ",
+    qaWorkerOpen: (count) => `${count} ಬಾಕಿ`,
+    qaCustomerPhone: (name, phone) => `${name} ಅವರ ಫೋನ್ ಸಂಖ್ಯೆ ${phone}.`,
+    qaNoCustomerPhone: (name) => `${name} ಅವರ ಫೋನ್ ಸಂಖ್ಯೆ ಇನ್ನೂ ಉಳಿಸಲಾಗಿಲ್ಲ.`,
+    qaWorkerNoTasks: (name) => `${name} ಅವರಿಗೆ ಈಗ ಯಾವುದೇ ಬಾಕಿ ಕೆಲಸಗಳಿಲ್ಲ.`,
+    qaWorkerTasks: (name, count, listStr) => `${name} ಅವರಿಗೆ ${count} ಬಾಕಿ ಕೆಲಸಗಳಿವೆ: ${listStr}.`,
+    qaNoMeasurements: (label) => `${label} ಗೆ ಯಾವುದೇ ಅಳತೆ ದಾಖಲಾಗಿಲ್ಲ.`,
+    qaMeasurements: (label, mStr) => `${label} ಅಳತೆಗಳು: ${mStr}.`,
+    qaNoDueDate: (label) => `${label} ಗೆ ದಿನಾಂಕ ನಿಗದಿಯಾಗಿಲ್ಲ.`,
+    qaDueDate: (label, dateStr) => `${label} ದಿನಾಂಕ: ${dateStr}.`,
+    qaNoMaterials: (label) => `${label} ಗೆ ಸಾಮಗ್ರಿ ದಾಖಲಾಗಿಲ್ಲ.`,
+    qaMaterials: (label, materials) => `${label} ಸಾಮಗ್ರಿ: ${materials}.`,
+    qaNoOrderTasks: (label) => `${label} ಗೆ ಇನ್ನೂ ಕೆಲಸ ಹಂಚಿಕೆಯಾಗಿಲ್ಲ.`,
+    qaOrderTasks: (label, tStr) => `${label} ಕೆಲಸಗಳು: ${tStr}.`,
+    qaOrderStatus: (label, status, dueStr, tStr) => `${label} ಪ್ರಸ್ತುತ ಸ್ಥಿತಿ: ${status}.${dueStr}${tStr}`,
+    qaStatusLabel: "ಸ್ಥಿತಿ",
+    qaQtyLabel: "ಪ್ರಮಾಣ",
+    qaMaterialsLabel: "ಸಾಮಗ್ರಿ",
+    qaTasksLabel: "ಕೆಲಸಗಳು",
+    qaUnassigned: "ಹಂಚಿಕೆಯಾಗಿಲ್ಲ",
   },
   te: {
     lowConfidence: "స్పష్టంగా వినిపించలేదు. దయచేసి మళ్ళీ చెప్పండి.",
@@ -207,12 +337,38 @@ const TEMPLATES: Record<Lang, Phrases> = {
     dueLabel: "తేదీ",
     measurementsLabel: "కొలతలు",
     assigningLabel: "పని",
+    customerFieldLabel: "కస్టమర్ పేరు",
+    productFieldLabel: "వస్తువు లేదా ఉత్పత్తి",
     assignSummary: (stage, code, customer, product, assignee, dueStr) =>
       `${code} (${customer} - ${product}) ${stage} పనిని ${assignee} కు కేటాయించండి${dueStr}.`,
     progressSummary: (code, customer, product, desc) =>
       `${code} (${customer} - ${product}) అప్‌డేట్: ${desc}.`,
     deliverSummary: (code, customer, product) =>
       `ఆర్డర్ ${code} (${customer} - ${product}) డెలివరీ అయినట్లు గుర్తించండి.`,
+    qaTeamLeader: (workers, teamSuffix) => `మీ టీమ్: ${workers}.${teamSuffix}`,
+    qaTeamWorker: (names) => `వర్క్‌షాప్ టీమ్: ${names}.`,
+    qaNoWorkers: "ఇంకా కార్మికులను చేర్చలేదు.",
+    qaTeamSuffix: (teams) => ` టీమ్‌లు: ${teams}.`,
+    qaWorkerFree: "ఖాళీ",
+    qaWorkerOpen: (count) => `${count} పెండింగ్`,
+    qaCustomerPhone: (name, phone) => `${name} ఫోన్ నంబర్ ${phone}.`,
+    qaNoCustomerPhone: (name) => `${name} ఫోన్ నంబర్ ఇంకా సేవ్ చేయలేదు.`,
+    qaWorkerNoTasks: (name) => `${name} కు ఇప్పుడు పెండింగ్ పనులు లేవు.`,
+    qaWorkerTasks: (name, count, listStr) => `${name} కు ${count} పెండింగ్ పనులు ఉన్నాయి: ${listStr}.`,
+    qaNoMeasurements: (label) => `${label} కు కొలతలు నమోదు చేయలేదు.`,
+    qaMeasurements: (label, mStr) => `${label} కొలతలు: ${mStr}.`,
+    qaNoDueDate: (label) => `${label} కు గడువు తేదీ లేదు.`,
+    qaDueDate: (label, dateStr) => `${label} గడువు తేదీ: ${dateStr}.`,
+    qaNoMaterials: (label) => `${label} కు మెటీరియల్స్ నమోదు చేయలేదు.`,
+    qaMaterials: (label, materials) => `${label} మెటీరియల్స్: ${materials}.`,
+    qaNoOrderTasks: (label) => `${label} కు ఇంకా పనులు కేటాయించలేదు.`,
+    qaOrderTasks: (label, tStr) => `${label} పనులు: ${tStr}.`,
+    qaOrderStatus: (label, status, dueStr, tStr) => `${label} ప్రస్తుత స్థితి: ${status}.${dueStr}${tStr}`,
+    qaStatusLabel: "స్థితి",
+    qaQtyLabel: "పరిమాణం",
+    qaMaterialsLabel: "మెటీరియల్స్",
+    qaTasksLabel: "పనులు",
+    qaUnassigned: "కేటాయించలేదు",
   },
   ml: {
     lowConfidence: "വ്യക്തമായി കേട്ടില്ല. ദയവായി വീണ്ടും പറയൂ.",
@@ -243,12 +399,38 @@ const TEMPLATES: Record<Lang, Phrases> = {
     dueLabel: "തീയതി",
     measurementsLabel: "അളവുകൾ",
     assigningLabel: "ജോലി",
+    customerFieldLabel: "ഉപഭോക്താവിന്റെ പേര്",
+    productFieldLabel: "സാധനം അല്ലെങ്കിൽ ഉൽപ്പന്നം",
     assignSummary: (stage, code, customer, product, assignee, dueStr) =>
       `${code} (${customer} - ${product}) ${stage} ജോലി ${assignee}-ന് നൽകുക${dueStr}.`,
     progressSummary: (code, customer, product, desc) =>
       `${code} (${customer} - ${product}) അപ്‌ഡേറ്റ്: ${desc}.`,
     deliverSummary: (code, customer, product) =>
       `ഓർഡർ ${code} (${customer} - ${product}) ഡെലിവറി ചെയ്തതായി രേഖപ്പെടുത്തുക.`,
+    qaTeamLeader: (workers, teamSuffix) => `നിങ്ങളുടെ ടീം: ${workers}.${teamSuffix}`,
+    qaTeamWorker: (names) => `വർക്ക്‌ഷോപ്പ് ടീം: ${names}.`,
+    qaNoWorkers: "ഇതുവരെ തൊഴിലാളികളെ ചേർത്തിട്ടില്ല.",
+    qaTeamSuffix: (teams) => ` ടീമുകൾ: ${teams}.`,
+    qaWorkerFree: "ഒഴിവ്",
+    qaWorkerOpen: (count) => `${count} ബാക്കി`,
+    qaCustomerPhone: (name, phone) => `${name} ഫോൺ നമ്പർ ${phone} ആണ്.`,
+    qaNoCustomerPhone: (name) => `${name} ഫോൺ നമ്പർ ഇതുവരെ സേവ് ചെയ്തിട്ടില്ല.`,
+    qaWorkerNoTasks: (name) => `${name}-ന് ഇപ്പോൾ ബാക്കി ജോലികൾ ഒന്നുമില്ല.`,
+    qaWorkerTasks: (name, count, listStr) => `${name}-ന് ${count} ബാക്കി ജോലികൾ ഉണ്ട്: ${listStr}.`,
+    qaNoMeasurements: (label) => `${label}-ന് അളവുകൾ രേഖപ്പെടുത്തിയിട്ടില്ല.`,
+    qaMeasurements: (label, mStr) => `${label} അളവുകൾ: ${mStr}.`,
+    qaNoDueDate: (label) => `${label}-ന് തീയതി നിശ്ചയിച്ചിട്ടില്ല.`,
+    qaDueDate: (label, dateStr) => `${label} തീയതി: ${dateStr}.`,
+    qaNoMaterials: (label) => `${label}-ന് മെറ്റീരിയലുകൾ രേഖപ്പെടുത്തിയിട്ടില്ല.`,
+    qaMaterials: (label, materials) => `${label} മെറ്റീരിയലുകൾ: ${materials}.`,
+    qaNoOrderTasks: (label) => `${label}-ന് ഇതുവരെ ജോലികൾ നൽകിയിട്ടില്ല.`,
+    qaOrderTasks: (label, tStr) => `${label} ജോലികൾ: ${tStr}.`,
+    qaOrderStatus: (label, status, dueStr, tStr) => `${label} നിലവിലെ അവസ്ഥ: ${status}.${dueStr}${tStr}`,
+    qaStatusLabel: "അവസ്ഥ",
+    qaQtyLabel: "എണ്ണം",
+    qaMaterialsLabel: "മെറ്റീരിയലുകൾ",
+    qaTasksLabel: "ജോലികൾ",
+    qaUnassigned: "നൽകിയിട്ടില്ല",
   },
 };
 

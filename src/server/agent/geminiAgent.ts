@@ -295,16 +295,32 @@ function formatPendingForPrompt(pending: PendingActionRecord | null): string {
   return payloadJson ? `${summaryLine}\nPending payload: ${payloadJson}` : summaryLine;
 }
 
-function buildAgentSystemPrompt(params: {
+const LANG_SCRIPT_HINT: Record<Lang, string> = {
+  en: "English",
+  hi: "Hindi (हिन्दी) in Devanagari script",
+  ta: "Tamil (தமிழ்) in Tamil script",
+  kn: "Kannada (ಕನ್ನಡ) in Kannada script",
+  te: "Telugu (తెలుగు) in Telugu script",
+  ml: "Malayalam (മലയാളം) in Malayalam script",
+};
+
+export function describeReplyLanguage(lang: Lang): string {
+  return LANG_SCRIPT_HINT[lang] ?? "English";
+}
+
+export function buildAgentSystemPrompt(params: {
   ctx: WorkshopContext;
   member: Member;
   pending: PendingActionRecord | null;
   timeZone: string;
   now: Date;
+  replyLanguage?: Lang;
 }): string {
   const { ctx, member, pending, timeZone, now } = params;
+  const activeLang = params.replyLanguage ?? ctx.language;
   const todayIso = getTodayIso(now, timeZone);
-  const langName = LANG_LABELS[ctx.language]?.name ?? "English";
+  const langName = LANG_LABELS[activeLang]?.name ?? "English";
+  const langDesc = describeReplyLanguage(activeLang);
 
   // Enforce RBAC in prompt context: workers only see orders with tasks assigned to them
   const visibleOrders =
@@ -322,7 +338,7 @@ function buildAgentSystemPrompt(params: {
   return [
     "You are Karigan, a warm, concise, voice-first conversational assistant for Indian artisan workshops.",
     `Today's date (${timeZone}): ${todayIso}. Trade: ${ctx.trade}. Default unit: ${ctx.defaultUnit}.`,
-    `Preferred reply language: ${langName} (${ctx.language}).`,
+    `SELECTED REPLY LANGUAGE (MANDATORY): ${langDesc} (code: ${activeLang}).`,
     `Current speaker: ${member.name} (role: ${member.role}).`,
     `Members: ${ctx.members.map((m) => `${m.name} (${m.role})`).join(", ")}.`,
     `Teams: ${ctx.teams.map((t) => t.name).join(", ") || "none"}.`,
@@ -334,7 +350,8 @@ function buildAgentSystemPrompt(params: {
     "",
     "CONVERSATION & TOOL RULES:",
     "- Understand natural conversation in English, Hindi, Tamil, Kannada, Telugu, Malayalam, and code-mixed speech (Hinglish, Tanglish, Kanglish, Tenglish, Manglish).",
-    "- Reply warmly and concisely (1–3 short spoken sentences, no markdown tables or bullet lists) in the preferred reply language (or match natural code-mixed style if appropriate for the language).",
+    `- LANGUAGE RULE (STRICT): You MUST reply ONLY in ${langDesc}. Even if the user types or speaks in English, another language, or Romanized code-mix, ALWAYS write your reply strictly in ${langDesc} (keep proper nouns like person names and order codes such as TL-101 intact). Never reply in a different language unless the user explicitly asks to switch language via \`switch_language\`, in which case immediately reply in the newly selected language.`,
+    `- Reply warmly and concisely (1–3 short spoken sentences, no markdown tables or bullet lists) in ${langName}.`,
     "- NEVER invent measurement units, dates, phone numbers, order codes, or names. If a measurement has no unit spoken (e.g. '38 chest'), omit 'unit' in the tool call so the server asks.",
     "- STATE CHANGES REQUIRE TOOLS: Never claim you saved, created, updated, assigned, cancelled, or delivered anything unless a tool call succeeded.",
     "- PENDING ACTIONS:",
@@ -399,17 +416,18 @@ export async function runGeminiAgent(params: {
 
   const model = process.env.GEMINI_MODEL?.trim() || "gemini-flash-latest";
   const timeoutMs = params.timeoutMs ?? GEMINI_TIMEOUT_MS;
-  const systemInstruction = buildAgentSystemPrompt({
+  let activeLanguage: Lang = params.member.language;
+  let systemInstruction = buildAgentSystemPrompt({
     ctx: params.ctx,
     member: params.member,
     pending: params.pending,
     timeZone: params.timeZone,
     now: params.now,
+    replyLanguage: activeLanguage,
   });
 
   const contents = buildConversationContents(params.history, params.text);
   let latestCard: MessageCard | null = null;
-  let activeLanguage: Lang = params.member.language;
   let lastFallbackText: string | undefined;
   let rbacBlocked = false;
   let toolCallsCount = 0;
@@ -498,7 +516,17 @@ export async function runGeminiAgent(params: {
       toolCallsCount += 1;
       const exec = await params.executeTool(toolName as AgentToolName, call.args ?? {});
       if (exec.card !== undefined) latestCard = exec.card;
-      if (exec.language) activeLanguage = exec.language;
+      if (exec.language && exec.language !== activeLanguage) {
+        activeLanguage = exec.language;
+        systemInstruction = buildAgentSystemPrompt({
+          ctx: params.ctx,
+          member: params.member,
+          pending: params.pending,
+          timeZone: params.timeZone,
+          now: params.now,
+          replyLanguage: activeLanguage,
+        });
+      }
       if (exec.fallbackText) lastFallbackText = exec.fallbackText;
       if (exec.rbacBlocked) rbacBlocked = true;
 

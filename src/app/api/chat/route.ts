@@ -9,6 +9,7 @@ const ChatSchema = z.object({
   confidence: z.number().min(0).max(1).optional(),
   engine: z.string().max(40).optional(),
   snr: z.number().optional(),
+  language: z.enum(["en", "hi", "ta", "kn", "te", "ml"]).optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -28,6 +29,11 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = ChatSchema.parse(await req.json());
+    if (body.language && body.language !== session.member.language) {
+      await session.store.updateMember(session.member.id, session.workshop.id, {
+        language: body.language,
+      });
+    }
     const result = await handleUtterance(session.store, session.member.id, body.text, {
       confidence: body.confidence,
       engine: body.engine,

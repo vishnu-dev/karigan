@@ -314,7 +314,7 @@ async function validateAndPromptCreateOrder(
 
   if (!draft.customer) {
     draft.awaitingField = "customer";
-    const q = t.askMissingField("customer name");
+    const q = t.askMissingField(t.customerFieldLabel);
     await store.setPendingAction({
       memberId: member.id,
       workshopId: member.workshop_id,
@@ -329,7 +329,7 @@ async function validateAndPromptCreateOrder(
 
   if (!draft.product) {
     draft.awaitingField = "product";
-    const q = t.askMissingField("item or product");
+    const q = t.askMissingField(t.productFieldLabel);
     await store.setPendingAction({
       memberId: member.id,
       workshopId: member.workshop_id,
@@ -733,17 +733,17 @@ async function answerChatIntent(
       }
       const workerParts = workers.map((w) => {
         const count = taskCounts.get(w.name) ?? 0;
-        return count === 0 ? `${w.name} (free)` : `${w.name} (${count} open)`;
+        return count === 0 ? `${w.name} (${t.qaWorkerFree})` : `${w.name} (${t.qaWorkerOpen(count)})`;
       });
-      const teamSuffix = teams.length > 0 ? ` Teams: ${teams.join(", ")}.` : "";
+      const teamSuffix = teams.length > 0 ? t.qaTeamSuffix(teams.join(", ")) : "";
       return {
-        text: workerParts.length > 0 ? `Your team: ${workerParts.join(", ")}.${teamSuffix}` : "No workers added yet.",
+        text: workerParts.length > 0 ? t.qaTeamLeader(workerParts.join(", "), teamSuffix) : t.qaNoWorkers,
         card: null,
       };
     }
     const names = workers.map((w) => w.name);
     return {
-      text: names.length > 0 ? `Workshop team: ${names.join(", ")}.` : "No workers listed yet.",
+      text: names.length > 0 ? t.qaTeamWorker(names.join(", ")) : t.qaNoWorkers,
       card: null,
     };
   }
@@ -762,10 +762,10 @@ async function answerChatIntent(
       const matched = matchEntity(customerName, ctx.customers);
       const cust = matched ? ctx.customers.find((c) => c.id === matched.entity.id) : undefined;
       if (cust?.phone) {
-        return { text: `${cust.name}'s phone number is ${cust.phone}.`, card: null };
+        return { text: t.qaCustomerPhone(cust.name, cust.phone), card: null };
       }
       if (cust) {
-        return { text: `No phone number is saved for ${cust.name} yet.`, card: null };
+        return { text: t.qaNoCustomerPhone(cust.name), card: null };
       }
     }
     return { text: t.noMatchingOrders, card: null };
@@ -801,14 +801,14 @@ async function answerChatIntent(
       }
     }
     if (tasks.length === 0) {
-      return { text: `${resolved.name} has no open tasks right now.`, card: null };
+      return { text: t.qaWorkerNoTasks(resolved.name), card: null };
     }
     const listStr = tasks
       .slice(0, 4)
-      .map((tk) => `${tk.stage} on ${tk.orderCode} (${tk.customer}'s ${tk.product}, ${tk.status})`)
+      .map((tk) => `${tk.stage} — ${tk.orderCode} (${tk.customer} - ${tk.product}, ${tk.status})`)
       .join("; ");
     return {
-      text: `${resolved.name} has ${tasks.length} open ${tasks.length === 1 ? "task" : "tasks"}: ${listStr}.`,
+      text: t.qaWorkerTasks(resolved.name, tasks.length, listStr),
       card: null,
     };
   }
@@ -832,59 +832,59 @@ async function answerChatIntent(
   }
 
   const order = matches[0];
-  const label = `${order.code} (${order.customer_name}'s ${order.product})`;
+  const label = `${order.code} (${order.customer_name} - ${order.product})`;
 
   if (aspect === "measurements") {
     if (order.measurements.length === 0) {
-      return { text: `No measurements are recorded for ${label}.`, card: null };
+      return { text: t.qaNoMeasurements(label), card: null };
     }
     const mStr = order.measurements.map((m) => `${m.name} ${m.value}${m.unit ? ` ${m.unit}` : ""}`).join(", ");
-    return { text: `Measurements for ${label}: ${mStr}.`, card: null };
+    return { text: t.qaMeasurements(label, mStr), card: null };
   }
 
   if (aspect === "due_date") {
     if (!order.due_date) {
-      return { text: `No due date is set for ${label}.`, card: null };
+      return { text: t.qaNoDueDate(label), card: null };
     }
-    return { text: `${label} is due on ${formatReadableDate(order.due_date)}.`, card: null };
+    return { text: t.qaDueDate(label, formatReadableDate(order.due_date)), card: null };
   }
 
   if (aspect === "materials") {
     if (!order.materials) {
-      return { text: `No materials are recorded for ${label}.`, card: null };
+      return { text: t.qaNoMaterials(label), card: null };
     }
-    return { text: `${label} uses ${order.materials}.`, card: null };
+    return { text: t.qaMaterials(label, order.materials), card: null };
   }
 
   if (aspect === "assignee" || aspect === "tasks") {
     if (order.tasks.length === 0) {
-      return { text: `No tasks are assigned yet for ${label}.`, card: null };
+      return { text: t.qaNoOrderTasks(label), card: null };
     }
     const tStr = order.tasks
-      .map((tk) => `${tk.stage} → ${tk.assignee_name ?? "Unassigned"} (${tk.status})`)
+      .map((tk) => `${tk.stage} → ${tk.assignee_name ?? t.qaUnassigned} (${tk.status})`)
       .join(", ");
-    return { text: `${label} tasks: ${tStr}.`, card: null };
+    return { text: t.qaOrderTasks(label, tStr), card: null };
   }
 
   if (aspect === "status") {
     const tStr =
       order.tasks.length > 0
-        ? ` Tasks: ${order.tasks.map((tk) => `${tk.stage} (${tk.status})`).join(", ")}.`
+        ? ` ${t.qaTasksLabel}: ${order.tasks.map((tk) => `${tk.stage} (${tk.status})`).join(", ")}.`
         : "";
-    const dueStr = order.due_date ? ` Due ${formatReadableDate(order.due_date)}.` : "";
-    return { text: `${label} is currently ${order.status}.${dueStr}${tStr}`, card: null };
+    const dueStr = order.due_date ? ` ${t.dueLabel}: ${formatReadableDate(order.due_date)}.` : "";
+    return { text: t.qaOrderStatus(label, order.status, dueStr, tStr), card: null };
   }
 
   // Full details
-  const parts: string[] = [`${label} — status: ${order.status}`];
-  if (order.quantity > 1) parts.push(`qty: ${order.quantity}`);
-  if (order.due_date) parts.push(`due: ${formatReadableDate(order.due_date)}`);
-  if (order.materials) parts.push(`materials: ${order.materials}`);
+  const parts: string[] = [`${label} — ${t.qaStatusLabel}: ${order.status}`];
+  if (order.quantity > 1) parts.push(`${t.qaQtyLabel}: ${order.quantity}`);
+  if (order.due_date) parts.push(`${t.dueLabel}: ${formatReadableDate(order.due_date)}`);
+  if (order.materials) parts.push(`${t.qaMaterialsLabel}: ${order.materials}`);
   if (order.measurements.length > 0) {
-    parts.push(`measurements: ${order.measurements.map((m) => `${m.name} ${m.value}${m.unit ? ` ${m.unit}` : ""}`).join(", ")}`);
+    parts.push(`${t.measurementsLabel}: ${order.measurements.map((m) => `${m.name} ${m.value}${m.unit ? ` ${m.unit}` : ""}`).join(", ")}`);
   }
   if (order.tasks.length > 0) {
-    parts.push(`tasks: ${order.tasks.map((tk) => `${tk.stage} → ${tk.assignee_name ?? "Unassigned"} (${tk.status})`).join(", ")}`);
+    parts.push(`${t.qaTasksLabel}: ${order.tasks.map((tk) => `${tk.stage} → ${tk.assignee_name ?? t.qaUnassigned} (${tk.status})`).join(", ")}`);
   }
   return { text: parts.join("; ") + ".", card: null };
 }
@@ -1391,7 +1391,7 @@ function createAgentToolExecutor(params: {
         first.measurements.length > 0
           ? ` — ${first.measurements.map((m) => `${m.name} ${m.value} ${m.unit ?? ""}`).join(", ")}`
           : "";
-      const firstLine = `${first.stage} for ${first.customerName}'s ${first.product}${measStr}${first.dueDate ? `, due ${formatReadableDate(first.dueDate)}` : ""}`;
+      const firstLine = `${first.stage} (${t.forLabel}: ${first.customerName} - ${first.product})${measStr}${first.dueDate ? `, ${t.dueLabel} ${formatReadableDate(first.dueDate)}` : ""}`;
       return {
         result: {
           ok: true,
@@ -1893,7 +1893,7 @@ export async function handleUtterance(
         first.measurements.length > 0
           ? ` — ${first.measurements.map((m) => `${m.name} ${m.value} ${m.unit ?? ""}`).join(", ")}`
           : "";
-      const firstLine = `${first.stage} for ${first.customerName}'s ${first.product}${measStr}${first.dueDate ? `, due ${formatReadableDate(first.dueDate)}` : ""}`;
+      const firstLine = `${first.stage} (${t.forLabel}: ${first.customerName} - ${first.product})${measStr}${first.dueDate ? `, ${t.dueLabel} ${formatReadableDate(first.dueDate)}` : ""}`;
       return reply(t.tasksReadout(tasks.length, firstLine), card, engine, member.language, quotaExceeded);
     }
 

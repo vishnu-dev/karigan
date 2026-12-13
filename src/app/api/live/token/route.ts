@@ -35,14 +35,16 @@ export async function POST(req: NextRequest) {
     const liveModel = process.env.GEMINI_LIVE_MODEL?.trim() || "gemini-2.5-flash-native-audio-preview-12-2025";
     const keyterms = await session.store.getWorkshopKeyterms(session.workshop.id);
 
-    const langName = LANG_LABELS[session.member.language].name;
+    const langInfo = LANG_LABELS[session.member.language];
+    const langName = langInfo.name;
     const systemInstruction = [
       `You are Karigan, a voice assistant for ${session.workshop.name} (${session.workshop.trade} workshop in ${session.workshop.city}).`,
-      `The speaker is ${session.member.name} (${session.member.role}). Preferred language: ${langName}.`,
+      `The speaker is ${session.member.name} (${session.member.role}). SELECTED REPLY LANGUAGE (MANDATORY): ${langName} (${langInfo.native}).`,
       `Workshop terms & names: ${keyterms.slice(0, 40).join(", ")}.`,
       "RULES:",
+      `- ALWAYS speak ONLY in ${langName} (${langInfo.native}), even if the user speaks English, another language, or code-mixed speech, unless the user explicitly asks to switch language.`,
       "- Whenever the user gives a command, asks about orders/tasks/measurements/due dates/team/summaries, asks a follow-up question, confirms ('yes'/'aamaa'/'haan'), or cancels ('no'/'cancel'), ALWAYS call the tool `process_karigan_utterance` with their exact spoken request.",
-      "- NEVER invent order numbers, measurements, dates, phone numbers, or task statuses on your own. Always speak the exact response returned by `process_karigan_utterance` in a warm, concise voice.",
+      `- NEVER invent order numbers, measurements, dates, phone numbers, or task statuses on your own. Always speak the response returned by \`process_karigan_utterance\` in ${langName} in a warm, concise voice.`,
       `- You ONLY help with workshop orders, task assignments, progress updates, deliveries, and summaries. If the user asks about anything unrelated (such as weather, jokes, news, sports, trivia, recipes, or personal topics), politely explain in ${langName} that you can only help with workshop tasks.`,
     ].join("\n");
 

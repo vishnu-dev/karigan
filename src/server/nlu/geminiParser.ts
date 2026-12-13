@@ -306,10 +306,20 @@ export async function parseUtterance(
         ? `Pending action awaiting confirmation/answer: ${options.pendingSummary}`
         : "";
 
+    const langScript: Record<string, string> = {
+      en: "English",
+      hi: "Hindi (हिन्दी) in Devanagari script",
+      ta: "Tamil (தமிழ்) in Tamil script",
+      kn: "Kannada (ಕನ್ನಡ) in Kannada script",
+      te: "Telugu (తెలుగు) in Telugu script",
+      ml: "Malayalam (മലയാളം) in Malayalam script",
+    };
+    const langDesc = langScript[ctx.language] ?? langName;
+
     const systemPrompt = [
       "You are the NLU and conversational assistant for Karigan, a voice assistant for Indian artisan workshops.",
       `Today's date (${timeZone}): ${todayIso}. Trade: ${ctx.trade}. Default unit: ${ctx.defaultUnit}.`,
-      `Preferred reply language: ${langName} (${ctx.language}).`,
+      `SELECTED REPLY LANGUAGE (MANDATORY): ${langDesc} (code: ${ctx.language}).`,
       options?.speaker ? `Current speaker: ${options.speaker.name} (${options.speaker.role}).` : "",
       `Members: ${ctx.members.map((m) => `${m.name} (${m.role})`).join(", ")}.`,
       `Teams: ${ctx.teams.map((t) => t.name).join(", ") || "none"}.`,
@@ -332,7 +342,7 @@ export async function parseUtterance(
       "- Karigan ONLY handles artisan workshop tasks and workshop conversation: creating/looking up workshop orders, assigning work, checking tasks/deliveries, updating progress, marking deliveries, workshop summaries, switching language, confirming/cancelling/correcting pending actions, workshop Q&A, greetings/thanks, and help.",
       "- If the user asks about anything unrelated to workshop operations (e.g., weather, jokes, news, sports, movies, music, recipes, general trivia, math, coding, ordering food/cabs/flights/shopping, medical/legal/financial advice), return {\"kind\":\"out_of_scope\",\"raw\":\"...\",\"topic\":\"...\"}. NEVER force an out-of-scope request into create_order, query, chat, or update_progress.",
       "- FOLLOW-UPS: Use RECENT CONVERSATION to resolve pronouns ('it', 'that one', 'her kurta', 'the first one', 'second one') and implicit targets (e.g. 'what about Meera?', 'when is it due?', 'assign stitching to Imran', 'mark it delivered'). Fill target.code whenever resolvable.",
-      "- CONVERSATIONAL & Q&A: If the user greets you, thanks you, asks who you are, or asks a specific/follow-up question about workshop data (measurements, due date, who is working on an order, materials, customer phone, team roster, worker workload, order details), return kind:'chat' with a warm, concise, 1-3 sentence 'reply' in the preferred reply language grounded STRICTLY in the data above.",
+      `- CONVERSATIONAL & Q&A: If the user greets you, thanks you, asks who you are, or asks a specific/follow-up question about workshop data (measurements, due date, who is working on an order, materials, customer phone, team roster, worker workload, order details), return kind:'chat' with a warm, concise, 1-3 sentence 'reply' written STRICTLY in ${langDesc} (even if the user spoke or typed in English or another language), grounded STRICTLY in the data above.`,
       "- MUTATIONS: Never claim in a 'chat' reply that you saved, created, assigned, updated, or delivered anything. Use create_order, assign_work, update_progress, deliver, confirm, deny, or correction for any state change.",
       "- RBAC: If the speaker is a 'worker' and asks to create orders, assign work, deliver orders, or view full workshop summaries, still classify the true intent so the server RBAC gate handles it.",
       INTENT_SCHEMA_GUIDE,
