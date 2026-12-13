@@ -110,16 +110,16 @@ export function CustomersDrawer({
   });
 
   return (
-    <div className="absolute inset-0 z-40 bg-black/65 backdrop-blur-sm flex flex-col justify-end">
-      <div className="glass-surface-strong rounded-t-3xl max-h-[88dvh] flex flex-col border-t border-white/[0.1] animate-sheet-up">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-white/[0.06]">
-          <h3 className="font-editorial text-xl text-[#F4F4F5]">{ui.customers}</h3>
+    <div className="absolute inset-0 z-40 bg-zinc-950/30 backdrop-blur-sm flex flex-col justify-end">
+      <div className="glass-surface-strong rounded-t-3xl max-h-[88dvh] flex flex-col border-t border-zinc-900/[0.08] animate-sheet-up">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-900/[0.06]">
+          <h3 className="font-editorial text-xl text-[#18181B]">{ui.customers}</h3>
           <div className="flex items-center gap-2">
             {isLeader && (
               <button
                 type="button"
                 onClick={() => setAddOpen((v) => !v)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-sky-400/15 hover:bg-sky-400/25 border border-sky-400/35 text-sky-200 text-xs font-semibold tactile-press"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#18181B] hover:bg-zinc-800 text-white text-xs font-semibold tactile-press"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Add Customer</span>
@@ -128,7 +128,7 @@ export function CustomersDrawer({
             <button
               type="button"
               onClick={onClose}
-              className="w-9 h-9 rounded-full bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.08] text-[#A1A1AA] hover:text-[#F4F4F5] flex items-center justify-center tactile-press"
+              className="w-9 h-9 rounded-full bg-zinc-900/[0.04] hover:bg-zinc-900/[0.08] border border-zinc-900/[0.08] text-[#52525B] hover:text-[#18181B] flex items-center justify-center tactile-press"
               aria-label="Close customers drawer"
             >
               <X className="w-4 h-4" />
@@ -137,7 +137,7 @@ export function CustomersDrawer({
         </div>
 
         {addOpen && isLeader && (
-          <form onSubmit={handleAdd} className="p-4 bg-white/[0.03] border-b border-white/[0.06] space-y-3 text-xs">
+          <form onSubmit={handleAdd} className="p-4 bg-zinc-900/[0.02] border-b border-zinc-900/[0.06] space-y-3 text-xs">
             <div className="grid grid-cols-2 gap-2.5">
               <input
                 type="text"
@@ -145,28 +145,28 @@ export function CustomersDrawer({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Customer name *"
-                className="px-3 py-2 rounded-xl border border-white/[0.1] bg-white/[0.04] text-[#F4F4F5] placeholder:text-[#71717A] focus:outline-none focus:border-sky-400/50"
+                className="px-3 py-2 rounded-xl border border-zinc-900/[0.1] bg-white/80 text-[#18181B] placeholder:text-[#71717A] focus:outline-none focus:border-sky-500/60"
               />
               <input
                 type="tel"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="Mobile (10 digits)"
-                className="px-3 py-2 rounded-xl border border-white/[0.1] bg-white/[0.04] text-[#F4F4F5] placeholder:text-[#71717A] focus:outline-none focus:border-sky-400/50"
+                className="px-3 py-2 rounded-xl border border-zinc-900/[0.1] bg-white/80 text-[#18181B] placeholder:text-[#71717A] focus:outline-none focus:border-sky-500/60"
               />
             </div>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setAddOpen(false)}
-                className="px-3.5 py-2 rounded-full glass-surface text-[#A1A1AA] hover:text-[#F4F4F5] font-medium tactile-press"
+                className="px-3.5 py-2 rounded-full glass-surface text-[#52525B] hover:text-[#18181B] font-medium tactile-press"
               >
                 {ui.cancel}
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="px-4 py-2 rounded-full bg-emerald-400/20 hover:bg-emerald-400/30 border border-emerald-400/35 text-emerald-200 font-semibold tactile-press disabled:opacity-40"
+                className="px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold tactile-press disabled:opacity-40"
               >
                 {saving ? "Saving…" : ui.save}
               </button>
@@ -174,7 +174,7 @@ export function CustomersDrawer({
           </form>
         )}
 
-        <div className="px-6 py-3 border-b border-white/[0.06]">
+        <div className="px-6 py-3 border-b border-zinc-900/[0.06]">
           <div className="relative">
             <Search className="w-4 h-4 text-[#71717A] absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
@@ -182,13 +182,13 @@ export function CustomersDrawer({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search customers by name or phone…"
-              className="w-full pl-10 pr-4 py-2.5 text-sm rounded-full border border-white/[0.08] bg-white/[0.04] text-[#F4F4F5] placeholder:text-[#71717A] focus:bg-white/[0.06] focus:outline-none focus:border-sky-400/40"
+              className="w-full pl-10 pr-4 py-2.5 text-sm rounded-full border border-zinc-900/[0.08] bg-white/70 text-[#18181B] placeholder:text-[#71717A] focus:bg-white focus:outline-none focus:border-sky-500/50"
             />
           </div>
         </div>
 
         {error && (
-          <div className="mx-6 mt-3 rounded-2xl bg-rose-500/10 border border-rose-500/25 px-4 py-2.5 text-xs text-rose-200 flex items-center justify-between">
+          <div className="mx-6 mt-3 rounded-2xl bg-rose-500/10 border border-rose-500/25 px-4 py-2.5 text-xs text-rose-800 flex items-center justify-between">
             <span>{error}</span>
             <button type="button" onClick={() => void loadCustomers()} className="font-semibold underline">
               Retry
@@ -214,21 +214,21 @@ export function CustomersDrawer({
                           type="text"
                           value={editName}
                           onChange={(e) => setEditName(e.target.value)}
-                          className="px-3 py-2 rounded-xl border border-white/[0.1] bg-white/[0.04] text-[#F4F4F5] focus:outline-none"
+                          className="px-3 py-2 rounded-xl border border-zinc-900/[0.1] bg-white/80 text-[#18181B] focus:outline-none"
                         />
                         <input
                           type="tel"
                           value={editPhone}
                           onChange={(e) => setEditPhone(e.target.value)}
                           placeholder="10-digit mobile"
-                          className="px-3 py-2 rounded-xl border border-white/[0.1] bg-white/[0.04] text-[#F4F4F5] placeholder:text-[#71717A] focus:outline-none"
+                          className="px-3 py-2 rounded-xl border border-zinc-900/[0.1] bg-white/80 text-[#18181B] placeholder:text-[#71717A] focus:outline-none"
                         />
                       </div>
                       <div className="flex justify-end gap-2">
                         <button
                           type="button"
                           onClick={() => setEditingId(null)}
-                          className="px-3.5 py-1.5 rounded-full glass-surface text-[#A1A1AA] hover:text-[#F4F4F5] font-medium"
+                          className="px-3.5 py-1.5 rounded-full glass-surface text-[#52525B] hover:text-[#18181B] font-medium"
                         >
                           {ui.cancel}
                         </button>
@@ -236,7 +236,7 @@ export function CustomersDrawer({
                           type="button"
                           disabled={saving}
                           onClick={() => void handleSaveEdit(c.id)}
-                          className="px-4 py-1.5 rounded-full bg-emerald-400/20 border border-emerald-400/35 text-emerald-200 font-semibold"
+                          className="px-4 py-1.5 rounded-full bg-emerald-600 text-white font-semibold"
                         >
                           {ui.save}
                         </button>
@@ -245,12 +245,12 @@ export function CustomersDrawer({
                   ) : (
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-9 h-9 rounded-full bg-white/[0.06] border border-white/[0.1] text-[#E4E4E7] flex items-center justify-center shrink-0">
+                        <div className="w-9 h-9 rounded-full bg-zinc-900/[0.04] border border-zinc-900/[0.08] text-[#3F3F46] flex items-center justify-center shrink-0">
                           <UserCheck className="w-4 h-4" />
                         </div>
                         <div className="min-w-0">
-                          <div className="font-semibold text-sm text-[#F4F4F5] truncate">{c.name}</div>
-                          <div className="text-[11px] text-[#A1A1AA] flex items-center gap-1.5 mt-0.5">
+                          <div className="font-semibold text-sm text-[#18181B] truncate">{c.name}</div>
+                          <div className="text-[11px] text-[#52525B] flex items-center gap-1.5 mt-0.5">
                             <Phone className="w-3 h-3" />
                             <span>{c.phone ?? "No phone saved"}</span>
                           </div>
@@ -262,7 +262,7 @@ export function CustomersDrawer({
                             href={`https://wa.me/${waNum}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="w-9 h-9 rounded-full bg-emerald-400/15 hover:bg-emerald-400/25 border border-emerald-400/30 text-emerald-300 flex items-center justify-center tactile-press"
+                            className="w-9 h-9 rounded-full bg-emerald-600/10 hover:bg-emerald-600/15 border border-emerald-600/25 text-emerald-700 flex items-center justify-center tactile-press"
                             title="Message on WhatsApp"
                           >
                             <MessageCircle className="w-4 h-4" />
@@ -276,7 +276,7 @@ export function CustomersDrawer({
                               setEditName(c.name);
                               setEditPhone(c.phone ?? "");
                             }}
-                            className="w-9 h-9 rounded-full glass-surface hover:bg-white/[0.1] text-[#A1A1AA] hover:text-[#F4F4F5] flex items-center justify-center tactile-press"
+                            className="w-9 h-9 rounded-full glass-surface hover:bg-white text-[#52525B] hover:text-[#18181B] flex items-center justify-center tactile-press"
                             title={ui.edit}
                           >
                             <Edit3 className="w-4 h-4" />

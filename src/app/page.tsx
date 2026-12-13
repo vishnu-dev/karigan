@@ -139,12 +139,12 @@ export default function HomePage() {
 
   if (loading || !session) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center gap-5 p-8 text-center bg-[#09090B]">
+      <div className="flex-1 flex flex-col items-center justify-center gap-5 p-8 text-center bg-[#FAF8F5]">
         <div className="relative flex items-center justify-center">
-          <div className="w-20 h-20 rounded-full bg-white/[0.04] blur-xl absolute animate-orb-breathe" />
-          <div className="w-10 h-10 rounded-full border border-white/15 bg-white/[0.06] backdrop-blur-md animate-orb-breathe" />
+          <div className="w-20 h-20 rounded-full bg-zinc-900/[0.05] blur-xl absolute animate-orb-breathe" />
+          <div className="w-10 h-10 rounded-full border border-zinc-900/15 bg-white/80 backdrop-blur-md shadow-sm animate-orb-breathe" />
         </div>
-        <p className="text-xs font-medium tracking-[0.2em] uppercase text-[#A1A1AA]">
+        <p className="text-xs font-medium tracking-[0.2em] uppercase text-[#71717A]">
           Karigan
         </p>
       </div>

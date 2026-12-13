@@ -483,7 +483,7 @@ export function ChatScreen({
           : ui.tapToSpeak;
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-[#09090B] text-[#F4F4F5] relative">
+    <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-[#FAF8F5] text-[#18181B] relative">
       {/* Subtle ambient canvas glow behind lower-center voice focal point */}
       <div
         aria-hidden="true"
@@ -491,31 +491,31 @@ export function ChatScreen({
         style={{
           background:
             phase === "listening"
-              ? "radial-gradient(ellipse 70% 55% at 50% 92%, rgba(56, 189, 248, 0.12) 0%, transparent 72%)"
+              ? "radial-gradient(ellipse 70% 55% at 50% 92%, rgba(14, 165, 233, 0.11) 0%, transparent 72%)"
               : phase === "thinking"
-                ? "radial-gradient(ellipse 70% 55% at 50% 92%, rgba(228, 228, 231, 0.08) 0%, transparent 72%)"
+                ? "radial-gradient(ellipse 70% 55% at 50% 92%, rgba(245, 158, 11, 0.08) 0%, transparent 72%)"
                 : phase === "speaking"
-                  ? "radial-gradient(ellipse 70% 55% at 50% 92%, rgba(52, 211, 153, 0.10) 0%, transparent 72%)"
-                  : "radial-gradient(ellipse 70% 55% at 50% 92%, rgba(228, 228, 231, 0.04) 0%, transparent 72%)",
+                  ? "radial-gradient(ellipse 70% 55% at 50% 92%, rgba(16, 185, 129, 0.10) 0%, transparent 72%)"
+                  : "radial-gradient(ellipse 70% 55% at 50% 92%, rgba(24, 24, 27, 0.04) 0%, transparent 72%)",
         }}
       />
 
       {/* Offline banner */}
       {!online && (
-        <div className="relative z-30 bg-rose-500/15 border-b border-rose-500/25 text-rose-200 px-5 py-2 text-[11px] font-medium flex items-center justify-center gap-2 shrink-0 backdrop-blur-md">
-          <WifiOff className="w-3.5 h-3.5 text-rose-400" />
+        <div className="relative z-30 bg-rose-500/10 border-b border-rose-500/20 text-rose-700 px-5 py-2 text-[11px] font-medium flex items-center justify-center gap-2 shrink-0 backdrop-blur-md">
+          <WifiOff className="w-3.5 h-3.5 text-rose-600" />
           <span>{ui.offlineBanner}</span>
         </div>
       )}
 
       {/* Demo Sandbox banner */}
       {isDemo && (
-        <div className="relative z-30 bg-amber-500/10 border-b border-amber-500/20 px-5 py-2 text-[11px] text-amber-200/90 flex items-center justify-between shrink-0 backdrop-blur-md">
+        <div className="relative z-30 bg-amber-500/10 border-b border-amber-500/20 px-5 py-2 text-[11px] text-amber-900 flex items-center justify-between shrink-0 backdrop-blur-md">
           <span className="font-medium tracking-wide">{ui.demoBanner}</span>
           <button
             type="button"
             onClick={onExitDemo}
-            className="font-semibold text-amber-300 hover:text-amber-100 transition-colors"
+            className="font-semibold text-amber-800 hover:text-amber-950 transition-colors"
           >
             {ui.exitDemo}
           </button>
@@ -523,26 +523,26 @@ export function ChatScreen({
       )}
 
       {/* Minimal Translucent Top Bar */}
-      <header className="sticky top-0 z-30 bg-[#09090B]/75 backdrop-blur-xl border-b border-white/[0.06] px-5 sm:px-7 pt-4 pb-3.5 shrink-0">
+      <header className="sticky top-0 z-30 bg-[#FAF8F5]/80 backdrop-blur-xl border-b border-zinc-900/[0.06] px-5 sm:px-7 pt-4 pb-3.5 shrink-0">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h1 className="font-semibold text-[15px] tracking-tight text-[#F4F4F5] truncate">
+              <h1 className="font-semibold text-[15px] tracking-tight text-[#18181B] truncate">
                 {workshop.name}
               </h1>
-              <span className="text-[10px] font-medium uppercase tracking-[0.12em] px-2 py-0.5 rounded-full bg-white/[0.05] border border-white/[0.08] text-[#A1A1AA] shrink-0">
+              <span className="text-[10px] font-medium uppercase tracking-[0.12em] px-2 py-0.5 rounded-full bg-zinc-900/[0.04] border border-zinc-900/[0.08] text-[#52525B] shrink-0">
                 {member.role}
               </span>
             </div>
-            <div className="flex items-center gap-2 text-xs text-[#A1A1AA] mt-0.5">
-              <span className="text-[#F4F4F5]/90 font-medium">{member.name}</span>
+            <div className="flex items-center gap-2 text-xs text-[#71717A] mt-0.5">
+              <span className="text-[#18181B]/90 font-medium">{member.name}</span>
               {isDemo && onSwitchSpeaker && (
                 <>
-                  <span className="text-white/20">·</span>
+                  <span className="text-zinc-900/20">·</span>
                   <button
                     type="button"
                     onClick={onSwitchSpeaker}
-                    className="inline-flex items-center gap-1 text-sky-400 hover:text-sky-300 font-medium transition-colors"
+                    className="inline-flex items-center gap-1 text-sky-600 hover:text-sky-700 font-medium transition-colors"
                   >
                     <ArrowLeftRight className="w-3 h-3" />
                     Switch
@@ -557,10 +557,10 @@ export function ChatScreen({
               aria-label="Language"
               value={member.language}
               onChange={(e) => void handleLangChange(e.target.value as Lang)}
-              className="rounded-full bg-white/[0.04] hover:bg-white/[0.08] text-[#F4F4F5] text-xs font-medium px-3 py-1.5 border border-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60 transition-colors cursor-pointer"
+              className="rounded-full bg-white/75 hover:bg-white text-[#18181B] text-xs font-medium px-3 py-1.5 border border-zinc-900/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/50 transition-colors cursor-pointer"
             >
               {(Object.keys(LANG_LABELS) as Lang[]).map((code) => (
-                <option key={code} value={code} className="bg-[#121216] text-[#F4F4F5]">
+                <option key={code} value={code} className="bg-white text-[#18181B]">
                   {LANG_LABELS[code].native}
                 </option>
               ))}
@@ -568,7 +568,7 @@ export function ChatScreen({
             <button
               type="button"
               onClick={() => setDrawer("settings")}
-              className="w-9 h-9 rounded-full bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-[#A1A1AA] hover:text-[#F4F4F5] flex items-center justify-center tactile-press focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
+              className="w-9 h-9 rounded-full bg-white/75 hover:bg-white border border-zinc-900/[0.08] text-[#52525B] hover:text-[#18181B] flex items-center justify-center tactile-press focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/50"
               aria-label={ui.settings}
             >
               <Settings className="w-4 h-4" />
@@ -581,7 +581,7 @@ export function ChatScreen({
           <button
             type="button"
             onClick={() => setDrawer("orders")}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.06] text-[11px] font-medium text-[#A1A1AA] hover:text-[#F4F4F5] shrink-0 tactile-press"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/60 hover:bg-white border border-zinc-900/[0.07] text-[11px] font-medium text-[#52525B] hover:text-[#18181B] shrink-0 tactile-press"
           >
             <ClipboardList className="w-3.5 h-3.5 opacity-75" />
             {ui.orders}
@@ -589,7 +589,7 @@ export function ChatScreen({
           <button
             type="button"
             onClick={() => setDrawer("team")}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.06] text-[11px] font-medium text-[#A1A1AA] hover:text-[#F4F4F5] shrink-0 tactile-press"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/60 hover:bg-white border border-zinc-900/[0.07] text-[11px] font-medium text-[#52525B] hover:text-[#18181B] shrink-0 tactile-press"
           >
             <Users className="w-3.5 h-3.5 opacity-75" />
             {ui.team}
@@ -597,7 +597,7 @@ export function ChatScreen({
           <button
             type="button"
             onClick={() => setDrawer("customers")}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.06] text-[11px] font-medium text-[#A1A1AA] hover:text-[#F4F4F5] shrink-0 tactile-press"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/60 hover:bg-white border border-zinc-900/[0.07] text-[11px] font-medium text-[#52525B] hover:text-[#18181B] shrink-0 tactile-press"
           >
             <UserCheck className="w-3.5 h-3.5 opacity-75" />
             {ui.customers}
@@ -608,8 +608,8 @@ export function ChatScreen({
               onClick={() => void handleToggleLive()}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-medium shrink-0 tactile-press border ${
                 liveActive
-                  ? "bg-rose-500/20 border-rose-400/40 text-rose-200"
-                  : "bg-emerald-500/10 hover:bg-emerald-500/20 border-emerald-400/25 text-emerald-300"
+                  ? "bg-rose-500/15 border-rose-500/35 text-rose-700"
+                  : "bg-emerald-500/10 hover:bg-emerald-500/20 border-emerald-600/25 text-emerald-700"
               }`}
             >
               <Sparkles className="w-3.5 h-3.5" />
@@ -620,14 +620,14 @@ export function ChatScreen({
             <button
               type="button"
               onClick={() => setDrawer("demo")}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 text-amber-200 text-[11px] font-medium shrink-0 tactile-press"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-600/25 text-amber-800 text-[11px] font-medium shrink-0 tactile-press"
             >
               <PlayCircle className="w-3.5 h-3.5" />
               Demo Journey
             </button>
           )}
           {handsFree && (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-500/15 border border-sky-400/25 text-sky-300 text-[10px] font-medium shrink-0">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-500/10 border border-sky-600/20 text-sky-700 text-[10px] font-medium shrink-0">
               <Radio className="w-3 h-3 animate-pulse" />
               Hands-Free
             </span>
@@ -637,12 +637,12 @@ export function ChatScreen({
 
       {/* Notice / Error banners */}
       {notice && (
-        <div className="relative z-20 mx-5 sm:mx-7 mt-3 rounded-2xl glass-surface px-4 py-2.5 text-xs text-amber-200/90 flex items-center justify-between gap-3 animate-spring-up">
+        <div className="relative z-20 mx-5 sm:mx-7 mt-3 rounded-2xl glass-surface px-4 py-2.5 text-xs text-amber-900 flex items-center justify-between gap-3 animate-spring-up">
           <span>{notice}</span>
           <button
             type="button"
             onClick={() => setNotice(null)}
-            className="text-amber-300/80 hover:text-amber-100 text-sm leading-none px-1"
+            className="text-amber-700 hover:text-amber-950 text-sm leading-none px-1"
             aria-label="Dismiss notice"
           >
             ×
@@ -650,12 +650,12 @@ export function ChatScreen({
         </div>
       )}
       {errorMsg && (
-        <div className="relative z-20 mx-5 sm:mx-7 mt-3 rounded-2xl bg-rose-500/10 border border-rose-500/25 backdrop-blur-xl px-4 py-2.5 text-xs text-rose-200 flex items-center justify-between gap-3 animate-spring-up">
+        <div className="relative z-20 mx-5 sm:mx-7 mt-3 rounded-2xl bg-rose-500/10 border border-rose-500/25 backdrop-blur-xl px-4 py-2.5 text-xs text-rose-800 flex items-center justify-between gap-3 animate-spring-up">
           <span>{errorMsg}</span>
           <button
             type="button"
             onClick={() => setErrorMsg(null)}
-            className="text-rose-300/80 hover:text-rose-100 text-sm leading-none px-1"
+            className="text-rose-700 hover:text-rose-950 text-sm leading-none px-1"
             aria-label="Dismiss error"
           >
             ×
@@ -671,7 +671,7 @@ export function ChatScreen({
               type="button"
               disabled={loadingOlder}
               onClick={() => void handleLoadOlder()}
-              className="px-4 py-1.5 rounded-full glass-surface hover:bg-white/[0.08] text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5] disabled:opacity-40 tactile-press"
+              className="px-4 py-1.5 rounded-full glass-surface hover:bg-white text-xs font-medium text-[#52525B] hover:text-[#18181B] disabled:opacity-40 tactile-press"
             >
               {loadingOlder ? "Loading…" : ui.loadOlder}
             </button>
@@ -681,10 +681,10 @@ export function ChatScreen({
         {messages.length === 0 && !interim && (
           <div className="pt-8 pb-6 max-w-lg mx-auto space-y-8 animate-spring-up">
             <div className="space-y-3">
-              <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-[#A1A1AA]">
+              <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-[#71717A]">
                 {LANG_LABELS[member.language].name} · Ready
               </p>
-              <h2 className="font-editorial text-3xl sm:text-[2.25rem] leading-[1.25] tracking-[-0.02em] text-[#F4F4F5]">
+              <h2 className="font-editorial text-3xl sm:text-[2.25rem] leading-[1.25] tracking-[-0.02em] text-[#18181B]">
                 Namaste, {member.name}. Tap the orb and speak naturally.
               </h2>
             </div>
@@ -700,9 +700,9 @@ export function ChatScreen({
                     type="button"
                     disabled={phase === "thinking"}
                     onClick={() => void sendUtterance(qp, { engine: "quick", autoSpeak: false })}
-                    className="text-left text-sm px-4 py-3 rounded-2xl glass-surface hover:bg-white/[0.07] hover:border-white/[0.14] text-[#F4F4F5]/90 font-normal transition-all disabled:opacity-40 tactile-press"
+                    className="text-left text-sm px-4 py-3 rounded-2xl glass-surface hover:bg-white hover:border-zinc-900/[0.14] text-[#18181B] font-normal transition-all disabled:opacity-40 tactile-press"
                   >
-                    <span className="font-editorial italic text-base text-[#F4F4F5]">
+                    <span className="font-editorial italic text-base text-[#18181B]">
                       &ldquo;{qp}&rdquo;
                     </span>
                   </button>
@@ -754,14 +754,14 @@ export function ChatScreen({
         {interim && (
           <div className="pt-2 animate-word-in">
             <div className="flex items-center gap-2 mb-2">
-              <span className="w-2 h-2 rounded-full bg-sky-400 animate-pulse" />
-              <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-sky-400">
+              <span className="w-2 h-2 rounded-full bg-sky-500 animate-pulse" />
+              <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-sky-600">
                 Listening
               </span>
             </div>
-            <p className="font-editorial text-[1.65rem] sm:text-[2.15rem] leading-[1.3] tracking-[-0.02em] text-[#F4F4F5]">
+            <p className="font-editorial text-[1.65rem] sm:text-[2.15rem] leading-[1.3] tracking-[-0.02em] text-[#18181B]">
               {interim}
-              <span className="inline-block w-1.5 h-5 ml-1.5 align-middle bg-sky-400/70 animate-pulse rounded-full" />
+              <span className="inline-block w-1.5 h-5 ml-1.5 align-middle bg-sky-500/70 animate-pulse rounded-full" />
             </p>
           </div>
         )}
@@ -773,10 +773,10 @@ export function ChatScreen({
               className="w-2.5 h-2.5 rounded-full animate-orb-morph"
               style={{
                 background:
-                  "conic-gradient(from 45deg, #E4E4E7, #38BDF8, #F59E0B, #E4E4E7)",
+                  "conic-gradient(from 45deg, #E4E4E7, #0284C7, #D97706, #E4E4E7)",
               }}
             />
-            <span className="font-editorial italic text-lg text-[#A1A1AA]">
+            <span className="font-editorial italic text-lg text-[#52525B]">
               {ui.thinking}
             </span>
           </div>
@@ -786,7 +786,7 @@ export function ChatScreen({
       </main>
 
       {/* Floating Lower-Center Voice Dock */}
-      <footer className="relative z-20 bg-gradient-to-t from-[#09090B] via-[#09090B]/95 to-transparent px-5 sm:px-8 pt-6 pb-6 shrink-0">
+      <footer className="relative z-20 bg-gradient-to-t from-[#FAF8F5] via-[#FAF8F5]/95 to-transparent px-5 sm:px-8 pt-6 pb-6 shrink-0">
         {textOpen && (
           <form
             onSubmit={handleSubmitText}
@@ -797,12 +797,12 @@ export function ChatScreen({
               value={draftText}
               onChange={(e) => setDraftText(e.target.value)}
               placeholder={ui.typeMessage}
-              className="flex-1 px-4 py-3 text-sm rounded-full glass-surface text-[#F4F4F5] placeholder:text-[#71717A] focus:outline-none focus:border-white/25 transition-colors"
+              className="flex-1 px-4 py-3 text-sm rounded-full glass-surface text-[#18181B] placeholder:text-[#71717A] focus:outline-none focus:border-zinc-900/25 transition-colors"
             />
             <button
               type="submit"
               disabled={!draftText.trim() || phase === "thinking"}
-              className="min-w-[44px] min-h-[44px] rounded-full bg-[#F4F4F5] hover:bg-white text-[#09090B] flex items-center justify-center disabled:opacity-30 tactile-press focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
+              className="min-w-[44px] min-h-[44px] rounded-full bg-[#18181B] hover:bg-zinc-800 text-white flex items-center justify-center disabled:opacity-30 tactile-press focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/50"
               aria-label="Send"
             >
               <Send className="w-4 h-4" />
@@ -814,10 +814,10 @@ export function ChatScreen({
           <button
             type="button"
             onClick={() => setTextOpen((v) => !v)}
-            className={`min-w-[46px] min-h-[46px] rounded-full border flex items-center justify-center tactile-press focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60 ${
+            className={`min-w-[46px] min-h-[46px] rounded-full border flex items-center justify-center tactile-press focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/50 ${
               textOpen
-                ? "bg-white/15 border-white/25 text-[#F4F4F5]"
-                : "bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.08] text-[#A1A1AA] hover:text-[#F4F4F5]"
+                ? "bg-[#18181B] border-[#18181B] text-white"
+                : "bg-white/75 hover:bg-white border-zinc-900/[0.08] text-[#52525B] hover:text-[#18181B]"
             }`}
             aria-label="Toggle keyboard"
           >
@@ -836,10 +836,10 @@ export function ChatScreen({
           <button
             type="button"
             onClick={() => setHandsFree((v) => !v)}
-            className={`min-w-[46px] min-h-[46px] rounded-full border flex items-center justify-center tactile-press focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60 ${
+            className={`min-w-[46px] min-h-[46px] rounded-full border flex items-center justify-center tactile-press focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/50 ${
               handsFree
-                ? "bg-sky-400/15 border-sky-400/40 text-sky-300 shadow-[0_0_20px_rgba(56,189,248,0.18)]"
-                : "bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.08] text-[#A1A1AA] hover:text-[#F4F4F5]"
+                ? "bg-sky-500/15 border-sky-500/40 text-sky-700 shadow-[0_0_20px_rgba(14,165,233,0.18)]"
+                : "bg-white/75 hover:bg-white border-zinc-900/[0.08] text-[#52525B] hover:text-[#18181B]"
             }`}
             aria-label="Toggle hands-free loop"
             title="Hands-free loop"

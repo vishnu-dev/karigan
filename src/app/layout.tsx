@@ -35,14 +35,14 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
-  themeColor: "#09090B",
+  themeColor: "#FAF8F5",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${plusJakarta.variable} ${newsreader.variable} dark`}>
-      <body className="h-dvh overflow-hidden bg-[#09090B] text-[#F4F4F5] flex justify-center selection:bg-sky-400/30 selection:text-white">
-        <div className="w-full max-w-2xl h-dvh overflow-hidden bg-[#09090B] flex flex-col relative">
+    <html lang="en" className={`${plusJakarta.variable} ${newsreader.variable}`}>
+      <body className="h-dvh overflow-hidden bg-[#FAF8F5] text-[#18181B] flex justify-center selection:bg-sky-500/20 selection:text-[#18181B]">
+        <div className="w-full max-w-2xl h-dvh overflow-hidden bg-[#FAF8F5] flex flex-col relative">
           {children}
         </div>
       </body>

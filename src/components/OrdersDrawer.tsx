@@ -247,16 +247,16 @@ export function OrdersDrawer({
   const workers = workshop.members.filter((m) => m.is_active);
 
   return (
-    <div className="absolute inset-0 z-40 bg-black/65 backdrop-blur-sm flex flex-col justify-end">
-      <div className="glass-surface-strong rounded-t-3xl max-h-[90dvh] flex flex-col border-t border-white/[0.1] animate-sheet-up">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-white/[0.06]">
-          <h3 className="font-editorial text-xl text-[#F4F4F5]">{ui.orders}</h3>
+    <div className="absolute inset-0 z-40 bg-zinc-950/30 backdrop-blur-sm flex flex-col justify-end">
+      <div className="glass-surface-strong rounded-t-3xl max-h-[90dvh] flex flex-col border-t border-zinc-900/[0.08] animate-sheet-up">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-900/[0.06]">
+          <h3 className="font-editorial text-xl text-[#18181B]">{ui.orders}</h3>
           <div className="flex items-center gap-2">
             {isLeader && (
               <button
                 type="button"
                 onClick={() => setCreateOpen((v) => !v)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-sky-400/15 hover:bg-sky-400/25 border border-sky-400/35 text-sky-200 text-xs font-semibold tactile-press"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#18181B] hover:bg-zinc-800 text-white text-xs font-semibold tactile-press"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>{ui.newOrder}</span>
@@ -265,7 +265,7 @@ export function OrdersDrawer({
             <button
               type="button"
               onClick={onClose}
-              className="w-9 h-9 rounded-full bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.08] text-[#A1A1AA] hover:text-[#F4F4F5] flex items-center justify-center tactile-press"
+              className="w-9 h-9 rounded-full bg-zinc-900/[0.04] hover:bg-zinc-900/[0.08] border border-zinc-900/[0.08] text-[#52525B] hover:text-[#18181B] flex items-center justify-center tactile-press"
               aria-label="Close orders"
             >
               <X className="w-4 h-4" />
@@ -274,7 +274,7 @@ export function OrdersDrawer({
         </div>
 
         {createOpen && isLeader && (
-          <form onSubmit={handleCreateOrder} className="p-4 bg-white/[0.03] border-b border-white/[0.06] space-y-2.5 text-xs">
+          <form onSubmit={handleCreateOrder} className="p-4 bg-zinc-900/[0.02] border-b border-zinc-900/[0.06] space-y-2.5 text-xs">
             <div className="grid grid-cols-2 gap-2">
               <input
                 type="text"
@@ -282,14 +282,14 @@ export function OrdersDrawer({
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
                 placeholder="Customer name *"
-                className="px-3 py-2 rounded-xl border border-white/[0.1] bg-white/[0.04] text-[#F4F4F5] placeholder:text-[#71717A] focus:outline-none focus:border-sky-400/50"
+                className="px-3 py-2 rounded-xl border border-zinc-900/[0.1] bg-white/80 text-[#18181B] placeholder:text-[#71717A] focus:outline-none focus:border-sky-500/60"
               />
               <input
                 type="tel"
                 value={customerPhone}
                 onChange={(e) => setCustomerPhone(e.target.value)}
                 placeholder="Phone (for WhatsApp)"
-                className="px-3 py-2 rounded-xl border border-white/[0.1] bg-white/[0.04] text-[#F4F4F5] placeholder:text-[#71717A] focus:outline-none focus:border-sky-400/50"
+                className="px-3 py-2 rounded-xl border border-zinc-900/[0.1] bg-white/80 text-[#18181B] placeholder:text-[#71717A] focus:outline-none focus:border-sky-500/60"
               />
             </div>
             <div className="grid grid-cols-3 gap-2">
@@ -299,7 +299,7 @@ export function OrdersDrawer({
                 value={product}
                 onChange={(e) => setProduct(e.target.value)}
                 placeholder="Item / Product *"
-                className="col-span-2 px-3 py-2 rounded-xl border border-white/[0.1] bg-white/[0.04] text-[#F4F4F5] placeholder:text-[#71717A] focus:outline-none focus:border-sky-400/50"
+                className="col-span-2 px-3 py-2 rounded-xl border border-zinc-900/[0.1] bg-white/80 text-[#18181B] placeholder:text-[#71717A] focus:outline-none focus:border-sky-500/60"
               />
               <input
                 type="number"
@@ -307,7 +307,7 @@ export function OrdersDrawer({
                 value={quantity}
                 onChange={(e) => setQuantity(Math.max(1, Number(e.target.value) || 1))}
                 placeholder="Qty"
-                className="px-3 py-2 rounded-xl border border-white/[0.1] bg-white/[0.04] text-[#F4F4F5] focus:outline-none focus:border-sky-400/50"
+                className="px-3 py-2 rounded-xl border border-zinc-900/[0.1] bg-white/80 text-[#18181B] focus:outline-none focus:border-sky-500/60"
               />
             </div>
             <div className="grid grid-cols-3 gap-2">
@@ -316,35 +316,35 @@ export function OrdersDrawer({
                 value={materials}
                 onChange={(e) => setMaterials(e.target.value)}
                 placeholder="Materials"
-                className="px-3 py-2 rounded-xl border border-white/[0.1] bg-white/[0.04] text-[#F4F4F5] placeholder:text-[#71717A] focus:outline-none focus:border-sky-400/50"
+                className="px-3 py-2 rounded-xl border border-zinc-900/[0.1] bg-white/80 text-[#18181B] placeholder:text-[#71717A] focus:outline-none focus:border-sky-500/60"
               />
               <input
                 type="date"
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
-                className="px-2.5 py-2 rounded-xl border border-white/[0.1] bg-white/[0.04] text-[#F4F4F5] focus:outline-none"
+                className="px-2.5 py-2 rounded-xl border border-zinc-900/[0.1] bg-white/80 text-[#18181B] focus:outline-none"
               />
               <select
                 value={priority}
                 onChange={(e) => setPriority(e.target.value as "normal" | "high")}
-                className="px-2.5 py-2 rounded-xl border border-white/[0.1] bg-white/[0.04] text-[#F4F4F5] focus:outline-none"
+                className="px-2.5 py-2 rounded-xl border border-zinc-900/[0.1] bg-white/80 text-[#18181B] focus:outline-none"
               >
-                <option value="normal" className="bg-[#121216]">Normal</option>
-                <option value="high" className="bg-[#121216]">Urgent</option>
+                <option value="normal" className="bg-white">Normal</option>
+                <option value="high" className="bg-white">Urgent</option>
               </select>
             </div>
             <div className="flex justify-end gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => setCreateOpen(false)}
-                className="px-3.5 py-2 rounded-full glass-surface text-[#A1A1AA] hover:text-[#F4F4F5] font-medium tactile-press"
+                className="px-3.5 py-2 rounded-full glass-surface text-[#52525B] hover:text-[#18181B] font-medium tactile-press"
               >
                 {ui.cancel}
               </button>
               <button
                 type="submit"
                 disabled={savingNew}
-                className="px-4 py-2 rounded-full bg-emerald-400/20 hover:bg-emerald-400/30 border border-emerald-400/35 text-emerald-200 font-semibold tactile-press disabled:opacity-40"
+                className="px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold tactile-press disabled:opacity-40"
               >
                 {savingNew ? "Saving…" : ui.save}
               </button>
@@ -352,7 +352,7 @@ export function OrdersDrawer({
           </form>
         )}
 
-        <div className="px-6 py-3 space-y-3 border-b border-white/[0.06]">
+        <div className="px-6 py-3 space-y-3 border-b border-zinc-900/[0.06]">
           <div className="relative">
             <Search className="w-4 h-4 text-[#71717A] absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
@@ -360,7 +360,7 @@ export function OrdersDrawer({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search customer, product, or code…"
-              className="w-full pl-10 pr-4 py-2.5 text-sm rounded-full border border-white/[0.08] bg-white/[0.04] text-[#F4F4F5] placeholder:text-[#71717A] focus:bg-white/[0.06] focus:outline-none focus:border-sky-400/40"
+              className="w-full pl-10 pr-4 py-2.5 text-sm rounded-full border border-zinc-900/[0.08] bg-white/70 text-[#18181B] placeholder:text-[#71717A] focus:bg-white focus:outline-none focus:border-sky-500/50"
             />
           </div>
           <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
@@ -371,8 +371,8 @@ export function OrdersDrawer({
                 onClick={() => setStatus(s)}
                 className={`px-3 py-1 rounded-full text-xs font-medium shrink-0 tactile-press border ${
                   status === s
-                    ? "bg-[#F4F4F5] text-[#09090B] border-[#F4F4F5]"
-                    : "bg-white/[0.03] text-[#A1A1AA] border-white/[0.08] hover:text-[#F4F4F5]"
+                    ? "bg-[#18181B] text-white border-[#18181B]"
+                    : "bg-white/60 text-[#52525B] border-zinc-900/[0.08] hover:text-[#18181B]"
                 }`}
               >
                 {s === "all" ? "All" : s}
@@ -382,7 +382,7 @@ export function OrdersDrawer({
         </div>
 
         {error && (
-          <div className="mx-6 mt-3 rounded-2xl bg-rose-500/10 border border-rose-500/25 px-4 py-2.5 text-xs text-rose-200 flex items-center justify-between">
+          <div className="mx-6 mt-3 rounded-2xl bg-rose-500/10 border border-rose-500/25 px-4 py-2.5 text-xs text-rose-800 flex items-center justify-between">
             <span>{error}</span>
             <button type="button" onClick={() => void loadOrders()} className="font-semibold underline">
               Retry
@@ -418,50 +418,50 @@ export function OrdersDrawer({
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="text-xs font-semibold text-sky-300">{o.code}</span>
+                        <span className="text-xs font-semibold text-sky-700">{o.code}</span>
                         {o.priority === "high" && (
-                          <span className="text-[10px] font-medium uppercase tracking-wider px-2 py-0.5 rounded-full bg-rose-400/15 text-rose-300 border border-rose-400/25">
+                          <span className="text-[10px] font-medium uppercase tracking-wider px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-700 border border-rose-500/25">
                             Urgent
                           </span>
                         )}
                       </div>
-                      <h4 className="font-semibold text-sm text-[#F4F4F5] capitalize mt-1">
+                      <h4 className="font-semibold text-sm text-[#18181B] capitalize mt-1">
                         {o.customer_name}&apos;s {o.product}
                         {o.quantity > 1 ? ` ×${o.quantity}` : ""}
                       </h4>
                     </div>
-                    <span className="text-[10px] font-medium uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-white/[0.06] text-[#E4E4E7] border border-white/[0.1]">
+                    <span className="text-[10px] font-medium uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-zinc-900/[0.04] text-[#3F3F46] border border-zinc-900/[0.08]">
                       {o.status}
                     </span>
                   </div>
 
-                  <div className="text-xs text-[#A1A1AA] flex flex-wrap gap-x-3 gap-y-0.5">
+                  <div className="text-xs text-[#52525B] flex flex-wrap gap-x-3 gap-y-0.5">
                     {o.materials && <span>Material: {o.materials}</span>}
-                    {o.due_date && <span className="font-medium text-sky-300/90">Due: {o.due_date}</span>}
+                    {o.due_date && <span className="font-medium text-sky-700">Due: {o.due_date}</span>}
                   </div>
 
                   {o.measurements.length > 0 && (
-                    <div className="text-[11px] text-[#A1A1AA] bg-white/[0.03] border border-white/[0.06] rounded-xl px-3 py-2">
+                    <div className="text-[11px] text-[#52525B] bg-zinc-900/[0.02] border border-zinc-900/[0.06] rounded-xl px-3 py-2">
                       {o.measurements.map((m) => `${m.name}: ${m.value} ${m.unit ?? ""}`).join(" · ")}
                     </div>
                   )}
 
                   {isEditing && isLeader && (
-                    <div className="rounded-xl bg-white/[0.03] border border-white/[0.08] p-3 space-y-2.5 text-xs">
+                    <div className="rounded-xl bg-zinc-900/[0.02] border border-zinc-900/[0.08] p-3 space-y-2.5 text-xs">
                       <div className="grid grid-cols-3 gap-2">
                         <input
                           type="text"
                           value={editProduct}
                           onChange={(e) => setEditProduct(e.target.value)}
                           placeholder="Product"
-                          className="col-span-2 px-2.5 py-1.5 rounded-lg border border-white/[0.1] bg-white/[0.04] text-[#F4F4F5]"
+                          className="col-span-2 px-2.5 py-1.5 rounded-lg border border-zinc-900/[0.1] bg-white/80 text-[#18181B]"
                         />
                         <input
                           type="number"
                           min={1}
                           value={editQty}
                           onChange={(e) => setEditQty(Math.max(1, Number(e.target.value) || 1))}
-                          className="px-2.5 py-1.5 rounded-lg border border-white/[0.1] bg-white/[0.04] text-[#F4F4F5]"
+                          className="px-2.5 py-1.5 rounded-lg border border-zinc-900/[0.1] bg-white/80 text-[#18181B]"
                         />
                       </div>
                       <div className="grid grid-cols-3 gap-2">
@@ -470,21 +470,21 @@ export function OrdersDrawer({
                           value={editMaterials}
                           onChange={(e) => setEditMaterials(e.target.value)}
                           placeholder="Materials"
-                          className="px-2.5 py-1.5 rounded-lg border border-white/[0.1] bg-white/[0.04] text-[#F4F4F5]"
+                          className="px-2.5 py-1.5 rounded-lg border border-zinc-900/[0.1] bg-white/80 text-[#18181B]"
                         />
                         <input
                           type="date"
                           value={editDueDate}
                           onChange={(e) => setEditDueDate(e.target.value)}
-                          className="px-2 py-1.5 rounded-lg border border-white/[0.1] bg-white/[0.04] text-[#F4F4F5]"
+                          className="px-2 py-1.5 rounded-lg border border-zinc-900/[0.1] bg-white/80 text-[#18181B]"
                         />
                         <select
                           value={editPriority}
                           onChange={(e) => setEditPriority(e.target.value as "normal" | "high")}
-                          className="px-2 py-1.5 rounded-lg border border-white/[0.1] bg-white/[0.04] text-[#F4F4F5]"
+                          className="px-2 py-1.5 rounded-lg border border-zinc-900/[0.1] bg-white/80 text-[#18181B]"
                         >
-                          <option value="normal" className="bg-[#121216]">Normal</option>
-                          <option value="high" className="bg-[#121216]">Urgent</option>
+                          <option value="normal" className="bg-white">Normal</option>
+                          <option value="high" className="bg-white">Urgent</option>
                         </select>
                       </div>
                       <input
@@ -492,13 +492,13 @@ export function OrdersDrawer({
                         value={editPhone}
                         onChange={(e) => setEditPhone(e.target.value)}
                         placeholder="Customer phone (for WhatsApp)"
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-white/[0.1] bg-white/[0.04] text-[#F4F4F5]"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-zinc-900/[0.1] bg-white/80 text-[#18181B]"
                       />
                       <div className="flex justify-end gap-2">
                         <button
                           type="button"
                           onClick={() => setEditingOrderId(null)}
-                          className="px-3 py-1.5 rounded-full glass-surface text-[#A1A1AA] font-medium"
+                          className="px-3 py-1.5 rounded-full glass-surface text-[#52525B] font-medium"
                         >
                           {ui.cancel}
                         </button>
@@ -506,7 +506,7 @@ export function OrdersDrawer({
                           type="button"
                           disabled={busyId === o.id}
                           onClick={() => void handleSaveEdit(o.id)}
-                          className="px-3.5 py-1.5 rounded-full bg-emerald-400/20 border border-emerald-400/35 text-emerald-200 font-semibold"
+                          className="px-3.5 py-1.5 rounded-full bg-emerald-600 text-white font-semibold"
                         >
                           {ui.save}
                         </button>
@@ -515,23 +515,23 @@ export function OrdersDrawer({
                   )}
 
                   {isAssigning && isLeader && (
-                    <div className="rounded-xl bg-sky-400/5 border border-sky-400/20 p-3 space-y-2.5 text-xs">
+                    <div className="rounded-xl bg-sky-500/[0.06] border border-sky-500/20 p-3 space-y-2.5 text-xs">
                       <div className="grid grid-cols-2 gap-2">
                         <input
                           type="text"
                           value={assignStage}
                           onChange={(e) => setAssignStage(e.target.value)}
                           placeholder="Stage (e.g. cutting)"
-                          className="px-2.5 py-1.5 rounded-lg border border-white/[0.1] bg-white/[0.04] text-[#F4F4F5]"
+                          className="px-2.5 py-1.5 rounded-lg border border-zinc-900/[0.1] bg-white/80 text-[#18181B]"
                         />
                         <select
                           value={assignMemberId}
                           onChange={(e) => setAssignMemberId(e.target.value)}
-                          className="px-2.5 py-1.5 rounded-lg border border-white/[0.1] bg-white/[0.04] text-[#F4F4F5]"
+                          className="px-2.5 py-1.5 rounded-lg border border-zinc-900/[0.1] bg-white/80 text-[#18181B]"
                         >
-                          <option value="" className="bg-[#121216]">Select worker…</option>
+                          <option value="" className="bg-white">Select worker…</option>
                           {workers.map((w) => (
-                            <option key={w.id} value={w.id} className="bg-[#121216]">
+                            <option key={w.id} value={w.id} className="bg-white">
                               {w.name} ({w.role})
                             </option>
                           ))}
@@ -541,7 +541,7 @@ export function OrdersDrawer({
                         <button
                           type="button"
                           onClick={() => setAssigningOrderId(null)}
-                          className="px-3 py-1.5 rounded-full glass-surface text-[#A1A1AA] font-medium"
+                          className="px-3 py-1.5 rounded-full glass-surface text-[#52525B] font-medium"
                         >
                           {ui.cancel}
                         </button>
@@ -549,7 +549,7 @@ export function OrdersDrawer({
                           type="button"
                           disabled={!assignMemberId || busyId === o.id}
                           onClick={() => void handleAssignTask(o.id)}
-                          className="px-3.5 py-1.5 rounded-full bg-sky-400/20 border border-sky-400/35 text-sky-200 font-semibold disabled:opacity-40"
+                          className="px-3.5 py-1.5 rounded-full bg-[#18181B] text-white font-semibold disabled:opacity-40"
                         >
                           {ui.assignWorker}
                         </button>
@@ -558,7 +558,7 @@ export function OrdersDrawer({
                   )}
 
                   {o.tasks.length > 0 && (
-                    <div className="space-y-1.5 pt-2.5 border-t border-white/[0.06]">
+                    <div className="space-y-1.5 pt-2.5 border-t border-zinc-900/[0.06]">
                       {o.tasks.map((tk) => {
                         const canToggle =
                           o.status !== "Delivered" &&
@@ -568,8 +568,8 @@ export function OrdersDrawer({
                             (member.team_id !== null && tk.assignee_team_id === member.team_id));
                         return (
                           <div key={tk.id} className="flex items-center justify-between text-xs gap-2">
-                            <span className="capitalize text-[#A1A1AA] truncate">
-                              {tk.stage} → <strong className="text-[#F4F4F5] font-medium">{tk.assignee_name}</strong>
+                            <span className="capitalize text-[#52525B] truncate">
+                              {tk.stage} → <strong className="text-[#18181B] font-medium">{tk.assignee_name}</strong>
                             </span>
                             <button
                               type="button"
@@ -578,11 +578,11 @@ export function OrdersDrawer({
                               title={canToggle ? "Tap to cycle status" : undefined}
                               className={`text-[10px] font-medium px-2.5 py-0.5 rounded-full border shrink-0 transition-colors ${
                                 tk.status === "Completed"
-                                  ? "bg-emerald-400/10 text-emerald-300 border-emerald-400/25"
+                                  ? "bg-emerald-500/10 text-emerald-700 border-emerald-500/25"
                                   : tk.status === "In Progress"
-                                    ? "bg-amber-400/10 text-amber-300 border-amber-400/25"
-                                    : "bg-white/[0.04] text-[#A1A1AA] border-white/[0.08]"
-                              } ${canToggle ? "cursor-pointer hover:bg-white/[0.09]" : "opacity-60 cursor-default"}`}
+                                    ? "bg-amber-500/10 text-amber-800 border-amber-500/25"
+                                    : "bg-zinc-900/[0.04] text-[#52525B] border-zinc-900/[0.08]"
+                              } ${canToggle ? "cursor-pointer hover:bg-zinc-900/[0.08]" : "opacity-60 cursor-default"}`}
                             >
                               {tk.status}
                             </button>
@@ -593,13 +593,13 @@ export function OrdersDrawer({
                   )}
 
                   {/* Quick action bar */}
-                  <div className="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-white/[0.06]">
+                  <div className="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-zinc-900/[0.06]">
                     {waUrl && (
                       <a
                         href={waUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-400/15 hover:bg-emerald-400/25 border border-emerald-400/30 text-emerald-200 text-[11px] font-medium tactile-press"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-600/10 hover:bg-emerald-600/15 border border-emerald-600/25 text-emerald-800 text-[11px] font-medium tactile-press"
                       >
                         <MessageCircle className="w-3.5 h-3.5" />
                         <span>{ui.notifyWhatsApp}</span>
@@ -614,7 +614,7 @@ export function OrdersDrawer({
                             setAssignStage(o.tasks[0]?.stage ?? "work");
                             setAssignMemberId("");
                           }}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full glass-surface hover:bg-white/[0.08] text-[#E4E4E7] text-[11px] font-medium tactile-press"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full glass-surface hover:bg-white text-[#18181B] text-[11px] font-medium tactile-press"
                         >
                           <UserPlus className="w-3.5 h-3.5" />
                           <span>Assign</span>
@@ -630,7 +630,7 @@ export function OrdersDrawer({
                             setEditPriority(o.priority);
                             setEditPhone(o.customer_phone ?? "");
                           }}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full glass-surface hover:bg-white/[0.08] text-[#E4E4E7] text-[11px] font-medium tactile-press"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full glass-surface hover:bg-white text-[#18181B] text-[11px] font-medium tactile-press"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
                           <span>{ui.edit}</span>
@@ -639,7 +639,7 @@ export function OrdersDrawer({
                           type="button"
                           disabled={busyId === o.id}
                           onClick={() => void handleOrderStatus(o.id, "Delivered")}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-sky-400/15 hover:bg-sky-400/25 border border-sky-400/30 text-sky-200 text-[11px] font-medium tactile-press disabled:opacity-40"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-sky-500/10 hover:bg-sky-500/15 border border-sky-500/25 text-sky-700 text-[11px] font-medium tactile-press disabled:opacity-40"
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           <span>{ui.deliver}</span>
@@ -648,7 +648,7 @@ export function OrdersDrawer({
                           type="button"
                           disabled={busyId === o.id}
                           onClick={() => void handleOrderStatus(o.id, "Cancelled")}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 text-rose-300 text-[11px] font-medium ml-auto tactile-press disabled:opacity-40"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-rose-500/10 hover:bg-rose-500/15 border border-rose-500/25 text-rose-700 text-[11px] font-medium ml-auto tactile-press disabled:opacity-40"
                         >
                           <Trash2 className="w-3 h-3" />
                           <span>{ui.cancel}</span>

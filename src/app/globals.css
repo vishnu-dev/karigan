@@ -1,24 +1,24 @@
 @import "tailwindcss";
 
 :root {
-  /* Core Canvas & Surfaces */
-  --bg-canvas: #09090b;
-  --bg-elevated: rgba(255, 255, 255, 0.04);
-  --bg-elevated-hover: rgba(255, 255, 255, 0.07);
-  --bg-elevated-strong: rgba(18, 18, 22, 0.88);
-  --border-hairline: rgba(255, 255, 255, 0.08);
-  --border-hairline-strong: rgba(255, 255, 255, 0.16);
+  /* Core Canvas & Surfaces (Warm Alabaster Light Mode) */
+  --bg-canvas: #faf8f5;
+  --bg-elevated: rgba(255, 255, 255, 0.72);
+  --bg-elevated-hover: rgba(255, 255, 255, 0.9);
+  --bg-elevated-strong: rgba(250, 248, 245, 0.94);
+  --border-hairline: rgba(24, 24, 27, 0.08);
+  --border-hairline-strong: rgba(24, 24, 27, 0.15);
 
   /* Typography */
-  --text-primary: #f4f4f5;
-  --text-secondary: #a1a1aa;
+  --text-primary: #18181b;
+  --text-secondary: #52525b;
   --text-muted: #71717a;
 
   /* Voice State Accents */
-  --voice-idle: #e4e4e7;
-  --voice-listening: #38bdf8;
-  --voice-amber: #f59e0b;
-  --voice-speaking: #34d399;
+  --voice-idle: #3f3f46;
+  --voice-listening: #0284c7;
+  --voice-amber: #d97706;
+  --voice-speaking: #059669;
 
   /* Motion */
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
@@ -38,15 +38,16 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  color-scheme: dark;
+  color-scheme: light;
 }
 
-/* Smoked Glass Surface Utility */
+/* Frosted Alabaster Glass Surface Utility */
 .glass-surface {
   background: var(--bg-elevated);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   border: 1px solid var(--border-hairline);
+  box-shadow: 0 2px 16px rgba(24, 24, 27, 0.03);
 }
 
 .glass-surface-strong {
@@ -54,6 +55,7 @@ body {
   backdrop-filter: blur(24px);
   -webkit-backdrop-filter: blur(24px);
   border: 1px solid var(--border-hairline);
+  box-shadow: 0 -8px 40px rgba(24, 24, 27, 0.08);
 }
 
 /* Editorial transcript typography */
@@ -112,11 +114,11 @@ body {
 @keyframes orb-breathe {
   0%,
   100% {
-    opacity: 0.62;
+    opacity: 0.65;
     transform: scale(1);
   }
   50% {
-    opacity: 0.95;
+    opacity: 0.98;
     transform: scale(1.035);
   }
 }
@@ -143,7 +145,7 @@ body {
 @keyframes orb-ripple {
   0% {
     transform: scale(0.94);
-    opacity: 0.55;
+    opacity: 0.5;
   }
   100% {
     transform: scale(1.55);
@@ -183,7 +185,7 @@ body {
   animation: speaking-cadence 1.3s ease-in-out infinite;
 }
 
-/* Tactile press & smooth scrollbar */
+/* Tactile press & smooth transitions */
 .tactile-press {
   transition:
     transform 180ms var(--ease-spring),

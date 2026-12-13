@@ -37,12 +37,12 @@ export function VoiceOrb({
           style={{
             background:
               phase === "listening"
-                ? "radial-gradient(circle, rgba(56, 189, 248, 0.34) 0%, rgba(56, 189, 248, 0) 70%)"
+                ? "radial-gradient(circle, rgba(14, 165, 233, 0.28) 0%, rgba(14, 165, 233, 0) 70%)"
                 : phase === "thinking"
-                  ? "radial-gradient(circle, rgba(228, 228, 231, 0.22) 0%, rgba(56, 189, 248, 0.14) 45%, rgba(245, 158, 11, 0) 75%)"
+                  ? "radial-gradient(circle, rgba(14, 165, 233, 0.16) 0%, rgba(245, 158, 11, 0.12) 45%, transparent 75%)"
                   : phase === "speaking"
-                    ? "radial-gradient(circle, rgba(52, 211, 153, 0.28) 0%, rgba(56, 189, 248, 0.08) 55%, transparent 75%)"
-                    : "radial-gradient(circle, rgba(228, 228, 231, 0.10) 0%, transparent 70%)",
+                    ? "radial-gradient(circle, rgba(16, 185, 129, 0.24) 0%, rgba(14, 165, 233, 0.08) 55%, transparent 75%)"
+                    : "radial-gradient(circle, rgba(24, 24, 27, 0.07) 0%, transparent 70%)",
             transform: `scale(${phase === "listening" ? 1 + clampedLevel * 0.25 : 1})`,
           }}
         />
@@ -53,14 +53,14 @@ export function VoiceOrb({
             <span
               aria-hidden="true"
               className={`pointer-events-none absolute w-[78px] h-[78px] rounded-full border animate-orb-ripple ${
-                phase === "listening" ? "border-sky-400/45" : "border-emerald-400/40"
+                phase === "listening" ? "border-sky-500/45" : "border-emerald-500/40"
               }`}
             />
             <span
               aria-hidden="true"
               style={{ animationDelay: "0.9s" }}
               className={`pointer-events-none absolute w-[78px] h-[78px] rounded-full border animate-orb-ripple ${
-                phase === "listening" ? "border-sky-400/30" : "border-emerald-400/25"
+                phase === "listening" ? "border-sky-500/25" : "border-emerald-500/25"
               }`}
             />
           </>
@@ -74,16 +74,17 @@ export function VoiceOrb({
           aria-label={ariaLabel}
           style={{
             transform: `scale(${dynamicScale})`,
-            transition: "transform 160ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 360ms ease, border-color 300ms ease",
+            transition:
+              "transform 160ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 360ms ease, border-color 300ms ease",
           }}
-          className={`relative w-[76px] h-[76px] rounded-full flex items-center justify-center overflow-hidden active:scale-[0.94] focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 focus-visible:ring-offset-4 focus-visible:ring-offset-[#09090B] disabled:cursor-wait ${
+          className={`relative w-[76px] h-[76px] rounded-full flex items-center justify-center overflow-hidden active:scale-[0.94] focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/70 focus-visible:ring-offset-4 focus-visible:ring-offset-[#FAF8F5] disabled:cursor-wait ${
             phase === "listening"
-              ? "border border-sky-300/60 bg-sky-400/15 shadow-[0_0_40px_rgba(56,189,248,0.35)]"
+              ? "border border-sky-500/55 bg-sky-50/90 shadow-[0_8px_32px_rgba(14,165,233,0.28)]"
               : phase === "thinking"
-                ? "border border-white/25 bg-white/[0.06] shadow-[0_0_32px_rgba(228,228,231,0.16)]"
+                ? "border border-zinc-900/15 bg-white/85 shadow-[0_8px_28px_rgba(24,24,27,0.08)]"
                 : phase === "speaking"
-                  ? "border border-emerald-300/50 bg-emerald-400/15 shadow-[0_0_36px_rgba(52,211,153,0.28)]"
-                  : "border border-white/15 bg-white/[0.05] hover:bg-white/[0.09] hover:border-white/25 shadow-[0_0_24px_rgba(228,228,231,0.06)]"
+                  ? "border border-emerald-500/50 bg-emerald-50/90 shadow-[0_8px_32px_rgba(16,185,129,0.24)]"
+                  : "border border-zinc-900/12 bg-white/85 hover:bg-white hover:border-zinc-900/22 shadow-[0_8px_28px_rgba(24,24,27,0.06)]"
           } backdrop-blur-xl`}
         >
           {/* Inner iridescent / morphing layer */}
@@ -93,7 +94,7 @@ export function VoiceOrb({
               className="absolute inset-1.5 animate-orb-morph opacity-85"
               style={{
                 background:
-                  "conic-gradient(from 90deg, rgba(228,228,231,0.55), rgba(56,189,248,0.55), rgba(245,158,11,0.45), rgba(228,228,231,0.55))",
+                  "conic-gradient(from 90deg, rgba(228,228,231,0.85), rgba(56,189,248,0.65), rgba(245,158,11,0.5), rgba(228,228,231,0.85))",
                 filter: "blur(6px)",
               }}
             />
@@ -102,7 +103,7 @@ export function VoiceOrb({
           {phase === "idle" && (
             <span
               aria-hidden="true"
-              className="absolute inset-2 rounded-full bg-gradient-to-b from-white/15 to-transparent animate-orb-breathe"
+              className="absolute inset-2 rounded-full bg-gradient-to-b from-zinc-900/[0.04] to-transparent animate-orb-breathe"
             />
           )}
 
@@ -111,7 +112,7 @@ export function VoiceOrb({
             {phase === "listening" ? (
               <svg
                 viewBox="0 0 48 48"
-                className="w-8 h-8 text-sky-200"
+                className="w-8 h-8 text-sky-600"
                 fill="none"
                 aria-hidden="true"
               >
@@ -133,7 +134,7 @@ export function VoiceOrb({
                       : "M12 24 Q18 30 24 24 T36 24"
                   }
                   stroke="currentColor"
-                  strokeOpacity="0.55"
+                  strokeOpacity="0.45"
                   strokeWidth="1.6"
                   strokeLinecap="round"
                   className="transition-all duration-150"
@@ -142,7 +143,7 @@ export function VoiceOrb({
             ) : phase === "speaking" ? (
               <svg
                 viewBox="0 0 48 48"
-                className="w-8 h-8 text-emerald-200 animate-speaking-cadence"
+                className="w-8 h-8 text-emerald-600 animate-speaking-cadence"
                 fill="none"
                 aria-hidden="true"
               >
@@ -151,17 +152,17 @@ export function VoiceOrb({
                 <circle cx="24" cy="24" r="18" stroke="currentColor" strokeOpacity="0.25" strokeWidth="1.2" />
               </svg>
             ) : phase === "thinking" ? (
-              <span className="w-3 h-3 rounded-full bg-white/90 shadow-[0_0_12px_rgba(255,255,255,0.8)] animate-orb-breathe" />
+              <span className="w-3 h-3 rounded-full bg-zinc-800/80 shadow-[0_0_12px_rgba(24,24,27,0.25)] animate-orb-breathe" />
             ) : !online ? (
-              <MicOff className="w-6 h-6 text-[#A1A1AA]" strokeWidth={1.6} />
+              <MicOff className="w-6 h-6 text-[#71717A]" strokeWidth={1.6} />
             ) : (
-              <Mic className="w-6 h-6 text-[#E4E4E7]" strokeWidth={1.6} />
+              <Mic className="w-6 h-6 text-[#27272A]" strokeWidth={1.6} />
             )}
           </span>
         </button>
       </div>
 
-      <span className="mt-3 text-[11px] font-medium tracking-[0.14em] uppercase text-[#A1A1AA]">
+      <span className="mt-3 text-[11px] font-medium tracking-[0.14em] uppercase text-[#71717A]">
         {label}
       </span>
     </div>
