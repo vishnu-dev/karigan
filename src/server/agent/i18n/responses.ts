@@ -20,6 +20,7 @@ export interface Phrases {
   helpText: string;
   outOfScopeText: string;
   unknownText: string;
+  nothingPending: string;
   greeting: (name: string) => string;
   thanks: string;
   generalChat: (name: string) => string;
@@ -54,6 +55,7 @@ const TEMPLATES: Record<Lang, Phrases> = {
     helpText: "You can create orders, assign tasks to workers or teams, ask 'what's next for me?', report progress, or ask for today's or this week's summary.",
     outOfScopeText: "I can only help with workshop tasks like creating orders, assigning work, checking tasks, updating progress, and summaries. Try asking about your workshop orders or tasks.",
     unknownText: "I didn't quite catch that. Try saying a new order, assigning a task, asking for your work, or asking for a summary.",
+    nothingPending: "Nothing is waiting to be saved right now. What would you like to do?",
     greeting: (name) => `Hello ${name}! How can I help with your workshop today?`,
     thanks: "You're welcome! Let me know if you need anything else.",
     generalChat: (name) => `I'm Karigan, your workshop assistant, ${name}. Ask me about any order, measurement, due date, worker, or tell me what to update.`,
@@ -89,6 +91,7 @@ const TEMPLATES: Record<Lang, Phrases> = {
     helpText: "புதிய ஆர்டர் போடலாம், வேலை கொடுக்கலாம், 'எனக்கு என்ன வேலை?' என்று கேட்கலாம், அல்லது வார சுருக்கம் கேட்கலாம்.",
     outOfScopeText: "நான் ஆர்டர்கள், வேலை ஒதுக்கீடு, உங்கள் வேலைகள், நிலை புதுப்பிப்பு மற்றும் சுருக்கம் போன்ற ஒர்க்ஷாப் பணிகளுக்கு மட்டுமே உதவ முடியும். உங்கள் ஒர்க்ஷாப் வேலைகளைப் பற்றி கேளுங்கள்.",
     unknownText: "புரியவில்லை. புதிய ஆர்டர், வேலை ஒதுக்கீடு, அல்லது சுருக்கம் பற்றிச் சொல்லுங்கள்.",
+    nothingPending: "இப்போது சேமிக்க எதுவும் நிலுவையில் இல்லை. நான் என்ன உதவ வேண்டும்?",
     greeting: (name) => `வணக்கம் ${name}! இன்று உங்கள் பட்டறையில் எப்படி உதவலாம்?`,
     thanks: "நன்றி! வேறு ஏதாவது உதவி வேண்டுமா?",
     generalChat: (name) => `நான் உங்கள் பட்டறை உதவியாளர் கரிகன், ${name}. ஆர்டர், அளவு, தேதி, அல்லது வேலை பற்றி எதையும் கேளுங்கள்.`,
@@ -124,6 +127,7 @@ const TEMPLATES: Record<Lang, Phrases> = {
     helpText: "आप नया ऑर्डर बना सकते हैं, काम बाँट सकते हैं, 'मेरा क्या काम है?' पूछ सकते हैं, या हफ़्ते का सारांश सुन सकते हैं।",
     outOfScopeText: "मैं केवल वर्कशॉप के कामों में मदद कर सकता हूँ — जैसे नया ऑर्डर बनाना, काम बाँटना, अपने काम देखना, प्रगति अपडेट करना और सारांश सुनना। कृपया वर्कशॉप से जुड़ा कोई सवाल पूछें।",
     unknownText: "मैं समझ नहीं पाया। कृपया नया ऑर्डर, काम, प्रगति या सारांश के बारे में बोलें।",
+    nothingPending: "अभी सेव करने के लिए कुछ भी पेंडिंग नहीं है। आप क्या करना चाहते हैं?",
     greeting: (name) => `नमस्ते ${name}! आज आपकी वर्कशॉप में मैं कैसे मदद कर सकता हूँ?`,
     thanks: "आपका स्वागत है! कुछ और मदद चाहिए तो बताइए।",
     generalChat: (name) => `मैं करिगन हूँ, आपका वर्कशॉप सहायक, ${name}। किसी भी ऑर्डर, नाप, तारीख या काम के बारे में पूछिए।`,
@@ -159,6 +163,7 @@ const TEMPLATES: Record<Lang, Phrases> = {
     helpText: "ಹೊಸ ಆರ್ಡರ್, ಕೆಲಸ ಹಂಚಿಕೆ, ನಿಮ್ಮ ಕೆಲಸ, ಅಥವಾ ವಾರದ ವಿವರ ಕೇಳಬಹುದು.",
     outOfScopeText: "ನಾನು ಹೊಸ ಆರ್ಡರ್, ಕೆಲಸ ಹಂಚಿಕೆ, ನಿಮ್ಮ ಕೆಲಸಗಳು, ಪ್ರಗತಿ ಅಪ್‌ಡೇಟ್ ಮತ್ತು ಸಾರಾಂಶದಂತಹ ವರ್ಕ್‌ಶಾಪ್ ಕೆಲಸಗಳಿಗೆ ಮಾತ್ರ ಸಹಾಯ ಮಾಡಬಲ್ಲೆ. ದಯವಿಟ್ಟು ವರ್ಕ್‌ಶಾಪ್ ಕೆಲಸದ ಬಗ್ಗೆ ಕೇಳಿ.",
     unknownText: "ಅರ್ಥವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಹೇಳಿ.",
+    nothingPending: "ಈಗ ಉಳಿಸಲು ಯಾವುದೂ ಬಾಕಿ ಇಲ್ಲ. ನೀವು ಏನು ಮಾಡಲು ಬಯಸುತ್ತೀರಿ?",
     greeting: (name) => `ನಮಸ್ಕಾರ ${name}! ಇಂದು ನಿಮ್ಮ ಕಾರ್ಯಾಗಾರದಲ್ಲಿ ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?`,
     thanks: "ಧನ್ಯವಾದಗಳು! ಬೇರೆ ಏನಾದರೂ ಸಹಾಯ ಬೇಕೇ?",
     generalChat: (name) => `ನಾನು ಕರಿಗನ್, ನಿಮ್ಮ ಕಾರ್ಯಾಗಾರ ಸಹಾಯಕ, ${name}. ಯಾವುದೇ ಆರ್ಡರ್, ಅಳತೆ, ದಿನಾಂಕ ಅಥವಾ ಕೆಲಸದ ಬಗ್ಗೆ ಕೇಳಿ.`,
@@ -194,6 +199,7 @@ const TEMPLATES: Record<Lang, Phrases> = {
     helpText: "కొత్త ఆర్డర్, పని కేటాయింపు, మీ పనులు లేదా వారం సారాంశం అడగవచ్చు.",
     outOfScopeText: "నేను కొత్త ఆర్డర్లు, పని కేటాయింపు, మీ పనులు, ప్రోగ్రెస్ అప్‌డేట్ మరియు సారాంశం వంటి వర్క్‌షాప్ పనులకు మాత్రమే సహాయం చేయగలను. దయచేసి వర్క్‌షాప్ పనుల గురించి అడగండి.",
     unknownText: "అర్థం కాలేదు. దయచేసి మళ్ళీ చెప్పండి.",
+    nothingPending: "ఇప్పుడు సేవ్ చేయడానికి ఏమీ పెండింగ్‌లో లేదు. మీరు ఏమి చేయాలనుకుంటున్నారు?",
     greeting: (name) => `నమస్కారం ${name}! ఈరోజు మీ వర్క్‌షాప్‌లో ఎలా సహాయం చేయగలను?`,
     thanks: "ధన్యవాదాలు! ఇంకేదైనా సహాయం కావాలా?",
     generalChat: (name) => `నేను కరిగన్, మీ వర్క్‌షాప్ అసిస్టెంట్, ${name}. ఏదైనా ఆర్డర్, కొలతలు, తేదీ లేదా పని గురించి అడగండి.`,
@@ -229,6 +235,7 @@ const TEMPLATES: Record<Lang, Phrases> = {
     helpText: "പുതിയ ഓർഡർ, ജോലി ഏൽപ്പിക്കൽ, നിങ്ങളുടെ ജോലികൾ, അല്ലെങ്കിൽ സംഗ്രഹം ചോദിക്കാം.",
     outOfScopeText: "പുതിയ ഓർഡറുകൾ, ജോലി ഏൽപ്പിക്കൽ, നിങ്ങളുടെ ജോലികൾ, പുരോഗതി അപ്‌ഡേറ്റ്, സംഗ്രഹം തുടങ്ങിയ വർക്ക്‌ഷോപ്പ് കാര്യങ്ങളിൽ മാത്രമേ എനിക്ക് സഹായിക്കാൻ കഴിയൂ. ദയവായി വർക്ക്‌ഷോപ്പ് ജോലികളെക്കുറിച്ച് ചോദിക്കൂ.",
     unknownText: "മനസ്സിലായില്ല. ദയവായി വീണ്ടും പറയൂ.",
+    nothingPending: "ഇപ്പോൾ സേവ് ചെയ്യാൻ ഒന്നും ബാക്കിയില്ല. ഞാൻ എന്താണ് ചെയ്യേണ്ടത്?",
     greeting: (name) => `നമസ്കാരം ${name}! ഇന്ന് നിങ്ങളുടെ വർക്ക്‌ഷോപ്പിൽ എങ്ങനെ സഹായിക്കാം?`,
     thanks: "നന്ദി! മറ്റെന്തെങ്കിലും സഹായം വേണോ?",
     generalChat: (name) => `ഞാൻ കരിഗൻ ആണ്, നിങ്ങളുടെ വർക്ക്‌ഷോപ്പ് അസിസ്റ്റന്റ്, ${name}. ഏത് ഓർഡറിനെക്കുറിച്ചും അളവിനെക്കുറിച്ചും തീയതിയെക്കുറിച്ചും ചോദിക്കാം.`,

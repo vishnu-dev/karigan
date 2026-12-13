@@ -210,4 +210,54 @@ describe("parseWithRules", () => {
     const intent = parseWithRules("What is the new score?", tailoringCtx, FIXED_NOW);
     expect(intent.kind).not.toBe("create_order");
   });
+
+  it("parses natural code-mixed confirmations and denials (e.g. 'save kar do', 'rehne do')", () => {
+    const confirms = [
+      "save kar do",
+      "save kardo",
+      "haan save kar do",
+      "theek hai kar do",
+      "ok save kar do",
+      "save pannunga",
+      "save maadi",
+      "save cheyandi",
+      "save cheyyu",
+      "looks good, go ahead",
+      "yes please",
+      "सेव कर दो",
+      "हाँ सेव कर दो",
+    ];
+    for (const phrase of confirms) {
+      expect(parseWithRules(phrase, tailoringCtx, FIXED_NOW, [], true).kind, `Failed confirm: ${phrase}`).toBe("confirm");
+    }
+
+    const denies = [
+      "cancel kar do",
+      "rehne do",
+      "chhodo",
+      "mat save karo",
+      "save mat karo",
+      "vendaam vidu",
+      "never mind",
+      "don't save it",
+      "रद्द कर दो",
+    ];
+    for (const phrase of denies) {
+      expect(parseWithRules(phrase, tailoringCtx, FIXED_NOW, [], true).kind, `Failed deny: ${phrase}`).toBe("deny");
+    }
+  });
+
+  it("parses Hinglish pending-draft corrections when a pending action is active", () => {
+    const duePatch = parseWithRules("Friday kar do", tailoringCtx, FIXED_NOW, [], true);
+    expect(duePatch.kind).toBe("correction");
+    if (duePatch.kind === "correction") {
+      expect(duePatch.patch.due?.isoDate).toBe("2026-12-04");
+    }
+
+    const measPatch = parseWithRules("40 inch chest kar do", tailoringCtx, FIXED_NOW, [], true);
+    expect(measPatch.kind).toBe("correction");
+    if (measPatch.kind === "correction") {
+      expect(measPatch.patch.measurements?.[0]).toEqual(expect.objectContaining({ name: "chest", value: 40, unit: "in" }));
+    }
+  });
 });

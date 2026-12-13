@@ -403,4 +403,91 @@ describe("handleUtterance (dialogue manager)", () => {
       expect(followUp.card.assignments[0].assigneeName).toBe("Lakshmi");
     }
   });
+
+  it("saves a pending draft when the user says 'save kar do'", async () => {
+    await store.updateMember("mem-murugan", "ws-tailoring", { language: "en" });
+    const beforeCount = (await store.listOrders("ws-tailoring")).length;
+
+    const draft = await handleUtterance(
+      store,
+      "mem-murugan",
+      "New kurta for Kavitha, 38 inch chest, 42 inch length, ready by Thursday.",
+      { confidence: 0.95, engine: "text", now: FIXED_NOW },
+    );
+    expect(draft.card?.type).toBe("job_card");
+
+    const saved = await handleUtterance(store, "mem-murugan", "save kar do", {
+      confidence: 0.95,
+      engine: "text",
+      now: new Date(FIXED_NOW.getTime() + 2000),
+    });
+    expect(saved.card?.type).toBe("job_card");
+    if (saved.card?.type === "job_card") {
+      expect(saved.card.mode).toBe("saved");
+    }
+    expect((await store.listOrders("ws-tailoring")).length).toBe(beforeCount + 1);
+  });
+
+  it("responds with nothingPending instead of unknownText when 'save kar do' is said with no pending action", async () => {
+    await store.updateMember("mem-murugan", "ws-tailoring", { language: "en" });
+    const res = await handleUtterance(store, "mem-murugan", "save kar do", {
+      confidence: 0.95,
+      engine: "text",
+      now: FIXED_NOW,
+    });
+    expect(res.card).toBeNull();
+    expect(res.text).toMatch(/nothing is waiting to be saved/i);
+  });
+
+  it("does not swallow 'save kar do' as a customer name while awaiting missing customer clarification", async () => {
+    await store.updateMember("mem-murugan", "ws-tailoring", { language: "en" });
+    const beforeCount = (await store.listOrders("ws-tailoring")).length;
+
+    const askCust = await handleUtterance(store, "mem-murugan", "New kurta, 38 inch chest, due Thursday", {
+      confidence: 0.95,
+      engine: "text",
+      now: FIXED_NOW,
+    });
+    expect(askCust.text).toMatch(/customer name/i);
+
+    const prematureConfirm = await handleUtterance(store, "mem-murugan", "save kar do", {
+      confidence: 0.95,
+      engine: "text",
+      now: new Date(FIXED_NOW.getTime() + 1000),
+    });
+    expect(prematureConfirm.text).toMatch(/customer name/i);
+    expect((await store.listOrders("ws-tailoring")).length).toBe(beforeCount);
+  });
+
+  it("patches a pending draft via Hinglish correction ('Friday kar do') and then saves on 'haan save kar do'", async () => {
+    await store.updateMember("mem-murugan", "ws-tailoring", { language: "en" });
+    await handleUtterance(
+      store,
+      "mem-murugan",
+      "New kurta for Kavitha, 38 inch chest, due Thursday.",
+      { confidence: 0.95, engine: "text", now: FIXED_NOW },
+    );
+
+    const patched = await handleUtterance(store, "mem-murugan", "Friday kar do", {
+      confidence: 0.95,
+      engine: "text",
+      now: new Date(FIXED_NOW.getTime() + 1000),
+    });
+    expect(patched.card?.type).toBe("job_card");
+    if (patched.card?.type === "job_card") {
+      expect(patched.card.mode).toBe("draft");
+      expect(patched.card.dueDate).toBe("2026-12-04");
+    }
+
+    const saved = await handleUtterance(store, "mem-murugan", "haan save kar do", {
+      confidence: 0.95,
+      engine: "text",
+      now: new Date(FIXED_NOW.getTime() + 2000),
+    });
+    expect(saved.card?.type).toBe("job_card");
+    if (saved.card?.type === "job_card") {
+      expect(saved.card.mode).toBe("saved");
+      expect(saved.card.dueDate).toBe("2026-12-04");
+    }
+  });
 });

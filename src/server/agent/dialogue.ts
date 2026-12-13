@@ -1,6 +1,6 @@
 import type { KariganStore, PendingActionRecord } from "@/server/db/store";
 import { addDaysIso, DEFAULT_TIMEZONE, formatReadableDate, getTodayIso, resolveDateExpr } from "@/server/nlu/dates";
-import { parseUtterance } from "@/server/nlu/geminiParser";
+import { isGeminiEnabled, parseUtterance } from "@/server/nlu/geminiParser";
 import { matchEntity } from "@/server/nlu/phonetics";
 import { extractMeasurements } from "@/server/nlu/ruleParser";
 import type { ConversationTurn, Intent, Measurement, OrderRef, WorkshopContext } from "@/server/nlu/types";
@@ -17,6 +17,12 @@ import {
   type TaskListCardData,
   type TaskStatus,
 } from "@/shared/types";
+import {
+  runGeminiAgent,
+  type AgentToolExecutionResult,
+  type AgentToolName,
+  type GeminiLikeClient,
+} from "./geminiAgent";
 import { getTemplates } from "./i18n/responses";
 
 export interface UtteranceMeta {
@@ -25,6 +31,7 @@ export interface UtteranceMeta {
   snr?: number;
   now?: Date;
   skipQuotaCheck?: boolean;
+  geminiClient?: GeminiLikeClient | null;
 }
 
 export interface DialogueResult {
@@ -882,6 +889,616 @@ async function answerChatIntent(
   return { text: parts.join("; ") + ".", card: null };
 }
 
+function normalizeToolUnit(raw: unknown): MeasurementUnit | undefined {
+  if (typeof raw !== "string") return undefined;
+  const r = raw.toLowerCase().trim();
+  if (/^(in|inch|inches|")$/.test(r)) return "in";
+  if (/^(cm|cms|centimeter|centimeters|centimetre|centimetres)$/.test(r)) return "cm";
+  if (/^(ft|foot|feet|')$/.test(r)) return "ft";
+  if (/^(m|meter|meters|metre|metres)$/.test(r)) return "m";
+  if (/^(mm|millimeter|millimeters|millimetre|millimetres)$/.test(r)) return "mm";
+  return undefined;
+}
+
+function normalizeToolStatus(raw: unknown): TaskStatus | null {
+  if (typeof raw !== "string") return null;
+  const r = raw.toLowerCase().trim().replace(/[_-]+/g, " ");
+  if (r === "completed" || r === "complete" || r === "done" || r === "finished") return "Completed";
+  if (r === "in progress" || r === "started" || r === "ongoing" || r === "working") return "In Progress";
+  if (r === "pending" || r === "not started" || r === "open") return "Pending";
+  return null;
+}
+
+function parseToolMeasurements(raw: unknown): Measurement[] {
+  if (!Array.isArray(raw)) return [];
+  const out: Measurement[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const obj = item as Record<string, unknown>;
+    const name = typeof obj.name === "string" ? obj.name.trim().toLowerCase() : "";
+    const value = Number(obj.value);
+    if (!name || !Number.isFinite(value)) continue;
+    const unit = normalizeToolUnit(obj.unit);
+    out.push({ name, value, unit, raw: `${value}${unit ? ` ${unit}` : ""} ${name}` });
+  }
+  return out;
+}
+
+function createAgentToolExecutor(params: {
+  store: KariganStore;
+  member: Member;
+  ctx: WorkshopContext;
+  history: ConversationTurn[];
+  timeZone: string;
+  todayIso: string;
+  now: Date;
+}) {
+  const { store, member, ctx, history, timeZone, todayIso, now } = params;
+  const t = getTemplates(member.language);
+
+  const resolveOrderOrClarify = async (
+    intent: Extract<Intent, { kind: "assign_work" | "update_progress" | "deliver" }>,
+    ref: OrderRef,
+  ): Promise<AgentToolExecutionResult> => {
+    let matches = await findMatchingOrders(store, member.workshop_id, ref);
+    if (matches.length === 0 && !ref.code && !ref.customer && !ref.product) {
+      const recentCode = getMostRecentOrderCode(history);
+      if (recentCode) {
+        matches = await findMatchingOrders(store, member.workshop_id, { code: recentCode });
+      }
+    }
+    if (matches.length === 0 && intent.kind === "update_progress") {
+      const myTasks = await store.getMemberTasks(member);
+      const stage = intent.updates[0]?.stage?.toLowerCase();
+      const filteredTasks = stage ? myTasks.filter((tk) => tk.stage.toLowerCase() === stage) : myTasks;
+      const orderIds = Array.from(new Set(filteredTasks.map((tk) => tk.order_id)));
+      matches = (await store.listOrders(member.workshop_id)).filter((o) => orderIds.includes(o.id));
+    }
+
+    if (matches.length === 1) {
+      const next = await prepareOrderAction(store, member, ctx, intent, matches[0], now);
+      return {
+        result: { ok: true, status: "pending_confirmation", summary: next.text, orderCode: matches[0].code },
+        card: next.card,
+        fallbackText: next.text,
+      };
+    }
+
+    const candidates = (
+      matches.length > 1
+        ? matches
+        : (await store.listOrders(member.workshop_id)).filter(
+            (o) => o.status !== "Delivered" && o.status !== "Cancelled",
+          )
+    ).slice(0, 5);
+
+    if (candidates.length === 0) {
+      return {
+        result: { ok: false, reason: "no_matching_orders" },
+        card: null,
+        fallbackText: t.noMatchingOrders,
+      };
+    }
+
+    const optionsText = candidates.map((o, idx) => `${idx + 1}: ${o.code} ${o.customer_name}'s ${o.product}`).join("; ");
+    const card: ClarifyCardData = {
+      type: "clarify",
+      question: t.askWhichOrder(optionsText),
+      options: candidates.map((o) => ({
+        label: `${o.code} · ${o.customer_name}'s ${o.product}`,
+        sublabel: o.due_date ? `Due ${o.due_date}` : o.status,
+        utterance: o.code,
+      })),
+    };
+    const choiceDraft: ClarifyOrderChoiceDraft = {
+      originalIntent: intent,
+      candidates: candidates.map((o) => ({
+        orderId: o.id,
+        code: o.code,
+        customerName: o.customer_name,
+        product: o.product,
+      })),
+    };
+    await store.setPendingAction({
+      memberId: member.id,
+      workshopId: member.workshop_id,
+      actionType: "clarify_order_choice",
+      payload: choiceDraft,
+      summaryText: card.question,
+      card,
+      now,
+    });
+    return {
+      result: {
+        ok: true,
+        status: "needs_clarification",
+        question: card.question,
+        candidates: choiceDraft.candidates.map((c) => `${c.code} (${c.customerName}'s ${c.product})`),
+      },
+      card,
+      fallbackText: card.question,
+    };
+  };
+
+  return async (name: AgentToolName, args: Record<string, unknown>): Promise<AgentToolExecutionResult> => {
+    const leaderOnlyTools = new Set<AgentToolName>([
+      "draft_create_order",
+      "draft_assign_work",
+      "draft_deliver_order",
+      "get_summary",
+    ]);
+    if (member.role !== "leader" && leaderOnlyTools.has(name)) {
+      return {
+        result: { ok: false, error: "leader_only", message: t.leaderOnlyAction },
+        card: null,
+        fallbackText: t.leaderOnlyAction,
+        rbacBlocked: true,
+      };
+    }
+
+    if (name === "draft_create_order") {
+      const rawAssignments = Array.isArray(args.assignments) ? args.assignments : [];
+      const assignments = rawAssignments
+        .filter((a): a is Record<string, unknown> => Boolean(a && typeof a === "object" && a.stage && a.assignee))
+        .map((a) => {
+          const assigneeRaw = String(a.assignee).trim();
+          const res = resolveWorkerOrTeam(assigneeRaw, ctx);
+          return {
+            stage: String(a.stage).trim().toLowerCase(),
+            assigneeRaw,
+            assigneeName: res.name,
+            assigneeMemberId: res.memberId,
+            assigneeTeamId: res.teamId,
+            certain: res.certain,
+          };
+        });
+
+      const dueDate =
+        typeof args.dueDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(args.dueDate.trim())
+          ? args.dueDate.trim()
+          : typeof args.dueDate === "string"
+            ? (resolveDateExpr(args.dueDate, now, timeZone)?.isoDate ?? null)
+            : null;
+
+      const specs: Record<string, string> = {};
+      if (args.specs && typeof args.specs === "object" && !Array.isArray(args.specs)) {
+        for (const [k, v] of Object.entries(args.specs as Record<string, unknown>)) {
+          if (v !== undefined && v !== null) specs[k] = String(v);
+        }
+      }
+
+      const qtyNum = Number(args.quantity);
+      const draft: CreateOrderDraft = {
+        customer: typeof args.customer === "string" && args.customer.trim() ? args.customer.trim() : undefined,
+        product: typeof args.product === "string" && args.product.trim() ? args.product.trim() : undefined,
+        quantity: Number.isFinite(qtyNum) && qtyNum > 0 ? Math.round(qtyNum) : 1,
+        materials: typeof args.materials === "string" && args.materials.trim() ? args.materials.trim() : null,
+        specs,
+        measurements: parseToolMeasurements(args.measurements),
+        dueDate,
+        assignments,
+      };
+      const next = await validateAndPromptCreateOrder(store, member, ctx, draft, now);
+      const latestPending = await store.getPendingAction(member.id, now);
+      return {
+        result: {
+          ok: true,
+          status: latestPending?.action_type === "create_order" ? "pending_confirmation" : "needs_clarification",
+          prompt: next.text,
+          awaitingField: draft.awaitingField ?? null,
+        },
+        card: next.card,
+        fallbackText: next.text,
+      };
+    }
+
+    if (name === "update_pending_draft") {
+      const latestPending = await store.getPendingAction(member.id, now);
+      if (!latestPending) {
+        return {
+          result: { ok: false, reason: "no_pending_action" },
+          card: null,
+          fallbackText: t.nothingPending,
+        };
+      }
+
+      if (latestPending.action_type === "create_order" || latestPending.action_type === "clarify_create_order") {
+        const draft = latestPending.payload as CreateOrderDraft;
+        if (typeof args.customer === "string" && args.customer.trim()) draft.customer = args.customer.trim();
+        if (typeof args.product === "string" && args.product.trim()) draft.product = args.product.trim();
+        const qtyNum = Number(args.quantity);
+        if (Number.isFinite(qtyNum) && qtyNum > 0) draft.quantity = Math.round(qtyNum);
+        if (typeof args.materials === "string" && args.materials.trim()) draft.materials = args.materials.trim();
+        if (typeof args.dueDate === "string" && args.dueDate.trim()) {
+          draft.dueDate = /^\d{4}-\d{2}-\d{2}$/.test(args.dueDate.trim())
+            ? args.dueDate.trim()
+            : (resolveDateExpr(args.dueDate, now, timeZone)?.isoDate ?? draft.dueDate);
+        }
+        const unit = normalizeToolUnit(args.unit);
+        if (unit) {
+          draft.measurements = draft.measurements.map((m) => ({ ...m, unit }));
+        }
+        const patchedMeasurements = parseToolMeasurements(args.measurements);
+        for (const pm of patchedMeasurements) {
+          const idx = draft.measurements.findIndex((m) => m.name === pm.name);
+          if (idx >= 0) {
+            draft.measurements[idx] = { ...draft.measurements[idx], value: pm.value, unit: pm.unit ?? draft.measurements[idx].unit };
+          } else {
+            draft.measurements.push(pm);
+          }
+        }
+        if (typeof args.assignee === "string" && args.assignee.trim()) {
+          const assigneeRaw = args.assignee.trim();
+          const res = resolveWorkerOrTeam(assigneeRaw, ctx);
+          if (draft.awaitingField === "worker" && draft.unknownWorkerIndex !== undefined && draft.assignments[draft.unknownWorkerIndex]) {
+            draft.assignments[draft.unknownWorkerIndex] = {
+              ...draft.assignments[draft.unknownWorkerIndex],
+              assigneeName: res.name,
+              assigneeMemberId: res.memberId,
+              assigneeTeamId: res.teamId,
+              certain: res.certain,
+            };
+          } else {
+            const targetStage = (typeof args.stage === "string" && args.stage.trim() ? args.stage.trim().toLowerCase() : undefined) ?? draft.assignments[0]?.stage ?? "work";
+            const existingIdx = draft.assignments.findIndex((a) => a.stage.toLowerCase() === targetStage.toLowerCase());
+            const updatedAssignment = {
+              stage: targetStage,
+              assigneeRaw,
+              assigneeName: res.name,
+              assigneeMemberId: res.memberId,
+              assigneeTeamId: res.teamId,
+              certain: res.certain,
+            };
+            if (existingIdx >= 0) draft.assignments[existingIdx] = updatedAssignment;
+            else draft.assignments.push(updatedAssignment);
+          }
+        }
+        const next = await validateAndPromptCreateOrder(store, member, ctx, draft, now);
+        const updatedPending = await store.getPendingAction(member.id, now);
+        return {
+          result: {
+            ok: true,
+            status: updatedPending?.action_type === "create_order" ? "pending_confirmation" : "needs_clarification",
+            prompt: next.text,
+            awaitingField: draft.awaitingField ?? null,
+          },
+          card: next.card,
+          fallbackText: next.text,
+        };
+      }
+
+      if (latestPending.action_type === "assign_work" || latestPending.action_type === "clarify_assign_work") {
+        const isClarify = latestPending.action_type === "clarify_assign_work";
+        const draft = latestPending.payload as AssignWorkDraft | ClarifyAssignWorkDraft;
+        const fullOrder = await store.getOrderById(member.workshop_id, draft.orderId);
+        if (!fullOrder) {
+          return { result: { ok: false, reason: "order_not_found" }, card: null, fallbackText: t.noMatchingOrders };
+        }
+        const nextAssignee =
+          typeof args.assignee === "string" && args.assignee.trim()
+            ? args.assignee.trim()
+            : isClarify
+              ? ""
+              : (draft as AssignWorkDraft).assigneeName;
+        if (!nextAssignee) {
+          return {
+            result: { ok: false, reason: "missing_assignee" },
+            card: latestPending.card,
+            fallbackText: latestPending.summary_text,
+          };
+        }
+        const nextStage =
+          typeof args.stage === "string" && args.stage.trim() ? args.stage.trim().toLowerCase() : draft.stage;
+        const nextDue =
+          typeof args.dueDate === "string" && args.dueDate.trim()
+            ? (/^\d{4}-\d{2}-\d{2}$/.test(args.dueDate.trim())
+                ? args.dueDate.trim()
+                : (resolveDateExpr(args.dueDate, now, timeZone)?.isoDate ?? draft.dueDate))
+            : draft.dueDate;
+        const next = await prepareOrderAction(
+          store,
+          member,
+          ctx,
+          {
+            kind: "assign_work",
+            target: { code: fullOrder.code },
+            stage: nextStage,
+            assignee: { value: nextAssignee, raw: nextAssignee, certain: true },
+            due: nextDue ? { value: { isoDate: nextDue, raw: nextDue }, raw: nextDue, certain: true } : undefined,
+          },
+          fullOrder,
+          now,
+        );
+        return {
+          result: { ok: true, status: "pending_confirmation", prompt: next.text },
+          card: next.card,
+          fallbackText: next.text,
+        };
+      }
+
+      if (latestPending.action_type === "clarify_order_choice") {
+        const choiceDraft = latestPending.payload as ClarifyOrderChoiceDraft;
+        const codeArg = typeof args.orderCode === "string" ? args.orderCode.toLowerCase().trim() : "";
+        const custArg = typeof args.customer === "string" ? args.customer.toLowerCase().trim() : "";
+        const prodArg = typeof args.product === "string" ? args.product.toLowerCase().trim() : "";
+        const picked = choiceDraft.candidates.find(
+          (c) =>
+            (codeArg && c.code.toLowerCase() === codeArg) ||
+            (custArg && c.customerName.toLowerCase().includes(custArg)) ||
+            (prodArg && c.product.toLowerCase().includes(prodArg)),
+        );
+        if (!picked) {
+          return {
+            result: { ok: false, reason: "order_choice_not_matched" },
+            card: latestPending.card,
+            fallbackText: latestPending.summary_text,
+          };
+        }
+        await store.clearPendingAction(member.id);
+        const fullOrder = await store.getOrderById(member.workshop_id, picked.orderId);
+        if (
+          fullOrder &&
+          (choiceDraft.originalIntent.kind === "assign_work" ||
+            choiceDraft.originalIntent.kind === "update_progress" ||
+            choiceDraft.originalIntent.kind === "deliver")
+        ) {
+          const next = await prepareOrderAction(store, member, ctx, choiceDraft.originalIntent, fullOrder, now);
+          return {
+            result: { ok: true, status: "pending_confirmation", prompt: next.text, orderCode: fullOrder.code },
+            card: next.card,
+            fallbackText: next.text,
+          };
+        }
+      }
+
+      return {
+        result: { ok: false, reason: "unsupported_pending_type" },
+        card: latestPending.card,
+        fallbackText: latestPending.summary_text,
+      };
+    }
+
+    if (name === "confirm_pending_action") {
+      const latestPending = await store.getPendingAction(member.id, now);
+      if (!latestPending) {
+        return {
+          result: { ok: false, reason: "no_pending_action" },
+          card: null,
+          fallbackText: t.nothingPending,
+        };
+      }
+      if (latestPending.action_type.startsWith("clarify_")) {
+        return {
+          result: {
+            ok: false,
+            reason: "clarification_incomplete",
+            question: latestPending.summary_text,
+          },
+          card: latestPending.card,
+          fallbackText: latestPending.summary_text,
+        };
+      }
+      const exec = await executePendingAction(store, member, latestPending, now);
+      return {
+        result: { ok: true, status: "saved", message: exec.text },
+        card: exec.card,
+        fallbackText: exec.text,
+      };
+    }
+
+    if (name === "cancel_pending_action") {
+      const latestPending = await store.getPendingAction(member.id, now);
+      if (!latestPending) {
+        return {
+          result: { ok: false, reason: "no_pending_action" },
+          card: null,
+          fallbackText: t.nothingPending,
+        };
+      }
+      await store.clearPendingAction(member.id);
+      return {
+        result: { ok: true, status: "cancelled", message: t.cancelled },
+        card: null,
+        fallbackText: t.cancelled,
+      };
+    }
+
+    if (name === "draft_assign_work") {
+      const assigneeRaw = typeof args.assignee === "string" ? args.assignee.trim() : "";
+      if (!assigneeRaw) {
+        return { result: { ok: false, reason: "missing_assignee" }, card: null };
+      }
+      const dueDate =
+        typeof args.dueDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(args.dueDate.trim())
+          ? args.dueDate.trim()
+          : typeof args.dueDate === "string"
+            ? (resolveDateExpr(args.dueDate, now, timeZone)?.isoDate ?? undefined)
+            : undefined;
+      const ref: OrderRef = {
+        code: typeof args.orderCode === "string" ? args.orderCode.trim() : undefined,
+        customer: typeof args.customer === "string" ? args.customer.trim() : undefined,
+        product: typeof args.product === "string" ? args.product.trim() : undefined,
+      };
+      return resolveOrderOrClarify(
+        {
+          kind: "assign_work",
+          target: ref,
+          stage: typeof args.stage === "string" && args.stage.trim() ? args.stage.trim().toLowerCase() : undefined,
+          assignee: { value: assigneeRaw, raw: assigneeRaw, certain: true },
+          due: dueDate ? { value: { isoDate: dueDate, raw: dueDate }, raw: dueDate, certain: true } : undefined,
+        },
+        ref,
+      );
+    }
+
+    if (name === "draft_update_progress") {
+      const rawUpdates = Array.isArray(args.updates) ? args.updates : [];
+      const ref: OrderRef = {
+        code: typeof args.orderCode === "string" ? args.orderCode.trim() : undefined,
+        customer: typeof args.customer === "string" ? args.customer.trim() : undefined,
+        product: typeof args.product === "string" ? args.product.trim() : undefined,
+      };
+      const updates = rawUpdates
+        .filter((u): u is Record<string, unknown> => Boolean(u && typeof u === "object"))
+        .map((u) => {
+          const status = normalizeToolStatus(u.status);
+          if (!status) return null;
+          return {
+            target: ref,
+            stage: typeof u.stage === "string" && u.stage.trim() ? u.stage.trim().toLowerCase() : undefined,
+            status,
+          };
+        })
+        .filter((u): u is NonNullable<typeof u> => Boolean(u));
+
+      if (updates.length === 0) {
+        return { result: { ok: false, reason: "missing_status" }, card: null };
+      }
+      return resolveOrderOrClarify({ kind: "update_progress", updates }, ref);
+    }
+
+    if (name === "draft_deliver_order") {
+      const ref: OrderRef = {
+        code: typeof args.orderCode === "string" ? args.orderCode.trim() : undefined,
+        customer: typeof args.customer === "string" ? args.customer.trim() : undefined,
+        product: typeof args.product === "string" ? args.product.trim() : undefined,
+      };
+      return resolveOrderOrClarify({ kind: "deliver", target: ref }, ref);
+    }
+
+    if (name === "get_my_tasks" || (name === "query_orders" && (args.scope === "my_tasks" || member.role !== "leader"))) {
+      const tasks = await store.getMemberTasks(member);
+      if (tasks.length === 0) {
+        return { result: { ok: true, count: 0, tasks: [] }, card: null, fallbackText: t.noTasks };
+      }
+      const card: TaskListCardData = {
+        type: "task_list",
+        title: `${member.name}'s Tasks (${tasks.length})`,
+        tasks: tasks.map((tk) => ({
+          id: tk.id,
+          orderCode: tk.order_code ?? "",
+          customerName: tk.customer_name ?? "",
+          product: tk.order_product ?? "",
+          stage: tk.stage,
+          assigneeName: tk.assignee_name ?? member.name,
+          dueDate: tk.due_date,
+          status: tk.status,
+          measurements: tk.order_measurements ?? [],
+        })),
+      };
+      const first = card.tasks[0];
+      const measStr =
+        first.measurements.length > 0
+          ? ` — ${first.measurements.map((m) => `${m.name} ${m.value} ${m.unit ?? ""}`).join(", ")}`
+          : "";
+      const firstLine = `${first.stage} for ${first.customerName}'s ${first.product}${measStr}${first.dueDate ? `, due ${formatReadableDate(first.dueDate)}` : ""}`;
+      return {
+        result: {
+          ok: true,
+          count: tasks.length,
+          tasks: card.tasks.slice(0, 5).map((tk) => ({
+            orderCode: tk.orderCode,
+            customer: tk.customerName,
+            product: tk.product,
+            stage: tk.stage,
+            status: tk.status,
+            dueDate: tk.dueDate,
+          })),
+        },
+        card,
+        fallbackText: t.tasksReadout(tasks.length, firstLine),
+      };
+    }
+
+    if (name === "query_orders") {
+      const scope = typeof args.scope === "string" ? args.scope : "pending";
+      const period = typeof args.period === "string" ? args.period : "today";
+      const search = typeof args.search === "string" && args.search.trim() ? args.search.trim() : undefined;
+      const allOrders = (await store.listOrders(member.workshop_id, { search })).filter(
+        (o) => o.status !== "Cancelled",
+      );
+      let filtered = allOrders;
+      if (scope === "overdue") {
+        filtered = allOrders.filter((o) => o.status !== "Delivered" && o.status !== "Completed" && o.due_date && o.due_date < todayIso);
+      } else if (scope === "urgent") {
+        const twoDays = addDaysIso(now, 2, timeZone);
+        filtered = allOrders.filter((o) => o.status !== "Delivered" && (o.priority === "high" || (o.due_date && o.due_date <= twoDays)));
+      } else if (scope === "pending") {
+        filtered = allOrders.filter((o) => o.status !== "Delivered" && o.status !== "Completed");
+      } else if (scope === "deliveries") {
+        const days = period === "week" ? 7 : period === "tomorrow" ? 1 : 0;
+        const maxDate = addDaysIso(now, days, timeZone);
+        filtered = allOrders.filter((o) => o.status !== "Delivered" && o.due_date && o.due_date <= maxDate);
+      }
+      if (filtered.length === 0) {
+        return { result: { ok: true, count: 0, orders: [] }, card: null, fallbackText: t.noMatchingOrders };
+      }
+      const card: TaskListCardData = {
+        type: "task_list",
+        title: `Matching Orders (${filtered.length})`,
+        tasks: filtered.map((o) => ({
+          id: o.id,
+          orderCode: o.code,
+          customerName: o.customer_name,
+          product: o.product,
+          stage: o.status,
+          assigneeName: o.tasks.map((tk) => tk.assignee_name).filter(Boolean).join(", ") || "Unassigned",
+          dueDate: o.due_date,
+          status: o.status === "Completed" || o.status === "Delivered" ? "Completed" : o.status === "In Progress" ? "In Progress" : "Pending",
+          measurements: o.measurements,
+        })),
+      };
+      const summaryText = filtered
+        .slice(0, 3)
+        .map((o) => `${o.code}: ${o.customer_name}'s ${o.product} (${o.status})`)
+        .join("; ");
+      return {
+        result: {
+          ok: true,
+          count: filtered.length,
+          orders: filtered.slice(0, 5).map((o) => ({
+            code: o.code,
+            customer: o.customer_name,
+            product: o.product,
+            status: o.status,
+            dueDate: o.due_date,
+          })),
+        },
+        card,
+        fallbackText: t.ordersFound(filtered.length, summaryText),
+      };
+    }
+
+    if (name === "get_summary") {
+      const period: "today" | "week" = args.period === "week" ? "week" : "today";
+      const summaryCard = await store.getWorkshopSummary(member.workshop_id, period, now);
+      return {
+        result: { ok: true, summary: summaryCard },
+        card: summaryCard,
+        fallbackText: t.summaryReadout(summaryCard),
+      };
+    }
+
+    if (name === "switch_language") {
+      const lang = typeof args.language === "string" ? args.language.trim().toLowerCase() : "";
+      if (lang === "en" || lang === "hi" || lang === "ta" || lang === "kn" || lang === "te" || lang === "ml") {
+        await store.updateMember(member.id, member.workshop_id, { language: lang });
+        const newTemplates = getTemplates(lang);
+        const msg = newTemplates.languageSwitched(LANG_LABELS[lang].name);
+        return {
+          result: { ok: true, language: lang, languageName: LANG_LABELS[lang].name },
+          card: null,
+          language: lang,
+          fallbackText: msg,
+        };
+      }
+      return { result: { ok: false, reason: "invalid_language" }, card: null };
+    }
+
+    return { result: { ok: false, reason: "unknown_tool" }, card: null };
+  };
+}
+
 export async function handleUtterance(
   store: KariganStore,
   memberId: string,
@@ -957,10 +1574,54 @@ export async function handleUtterance(
 
   const ctx = await store.buildWorkshopContext(member.workshop_id, member.language);
   const pending = await store.getPendingAction(member.id, now);
+
+  // 1b. Gemini tool-calling conversational agent (primary path when Gemini is configured & within quota)
+  let agentAttempted = false;
+  if (!quotaExceeded && (meta.geminiClient !== undefined ? Boolean(meta.geminiClient) : isGeminiEnabled())) {
+    agentAttempted = true;
+    const executeTool = createAgentToolExecutor({
+      store,
+      member,
+      ctx,
+      history,
+      timeZone,
+      todayIso,
+      now,
+    });
+    const agentRes = await runGeminiAgent({
+      client: meta.geminiClient,
+      text,
+      ctx,
+      member,
+      pending,
+      history,
+      timeZone,
+      now,
+      executeTool,
+    });
+    if (agentRes) {
+      if (!meta.skipQuotaCheck) {
+        await store.incrementDailyUsage(member.workshop_id, todayIso, "nlu");
+      }
+      return reply(agentRes.text, agentRes.card, agentRes.nluEngine, agentRes.language, quotaExceeded);
+    }
+  }
+
+  const pendingPayload = pending?.payload as Record<string, unknown> | undefined;
+  const pendingAwaitingField =
+    pendingPayload && typeof pendingPayload.awaitingField === "string" ? pendingPayload.awaitingField : undefined;
+
   const { intent, engine } = await parseUtterance(text, ctx, {
     now,
     pendingSummary: pending?.summary_text ?? null,
-    skipGemini: quotaExceeded,
+    pendingAction: pending
+      ? {
+          actionType: pending.action_type,
+          summaryText: pending.summary_text,
+          awaitingField: pendingAwaitingField,
+        }
+      : null,
+    skipGemini: quotaExceeded || agentAttempted,
     timeZone,
     history,
     speaker: { name: member.name, role: member.role },
@@ -988,6 +1649,11 @@ export async function handleUtterance(
 
     if (pending.action_type === "clarify_create_order") {
       const draft = pending.payload as CreateOrderDraft;
+      if (intent.kind === "confirm") {
+        // Don't swallow "save kar do" / "yes" as a missing customer/product/worker value; re-prompt for missing field
+        const next = await validateAndPromptCreateOrder(store, member, ctx, draft, now);
+        return reply(next.text, next.card, engine, member.language, quotaExceeded);
+      }
       if (draft.awaitingField === "unit") {
         const unitMatch = text.match(/\b(in|inch|inches|cm|centimet(?:er|re)s?|ft|foot|feet|m|met(?:er|re)s?|mm)\b/i);
         const unitMap: Record<string, MeasurementUnit> = {
@@ -1035,6 +1701,9 @@ export async function handleUtterance(
     }
 
     if (pending.action_type === "clarify_assign_work") {
+      if (intent.kind === "confirm") {
+        return reply(pending.summary_text, pending.card, engine, member.language, quotaExceeded);
+      }
       const clarifyDraft = pending.payload as ClarifyAssignWorkDraft;
       const resolved = resolveWorkerOrTeam(text.trim(), ctx);
       if (resolved.certain) {
@@ -1063,6 +1732,9 @@ export async function handleUtterance(
     }
 
     if (pending.action_type === "clarify_order_choice") {
+      if (intent.kind === "confirm") {
+        return reply(pending.summary_text, pending.card, engine, member.language, quotaExceeded);
+      }
       const choiceDraft = pending.payload as ClarifyOrderChoiceDraft;
       const lowerText = text.toLowerCase();
       let picked = choiceDraft.candidates.find(
@@ -1094,7 +1766,7 @@ export async function handleUtterance(
       }
     }
 
-    if (intent.kind === "confirm") {
+    if (intent.kind === "confirm" && !pending.action_type.startsWith("clarify_")) {
       const exec = await executePendingAction(store, member, pending, now);
       return reply(exec.text, exec.card, engine, member.language, quotaExceeded);
     }
@@ -1167,6 +1839,10 @@ export async function handleUtterance(
   }
 
   // 4. Dispatch fresh intents
+  if (intent.kind === "confirm" || intent.kind === "deny") {
+    return reply(t.nothingPending, null, engine, member.language, quotaExceeded);
+  }
+
   if (intent.kind === "switch_language") {
     await store.updateMember(member.id, member.workshop_id, { language: intent.language });
     const newTemplates = getTemplates(intent.language);

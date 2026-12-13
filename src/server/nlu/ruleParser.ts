@@ -26,11 +26,27 @@ const NUMBER_WORDS: Record<string, number> = {
   okati: 1, rendu_te: 2, moodu: 3, naalugu: 4, aidu_te: 5,
 };
 
-const CONFIRM_RE =
-  /^\s*(yes|yeah|yep|yup|ok|okay|sure|confirm|save|save it|do it|go ahead|haan|ha|ji|thik hai|theek hai|sahi hai|aamaa|aama|aam|sari|seri|houdu|howdu|avunu|sare|athe|sheri|हाँ|हां|ठीक है|ஆமா|ஆமாம்|சரி|ಹೌದು|అవును|അതെ|ശരി)[\s.!?,]*$/i;
+const CONFIRM_PREFIX =
+  "(?:yes|yeah|yep|yup|ok|okay|sure|haan|ha|han|haanji|hanji|ji|ji haan|haan ji|thik hai|theek hai|sahi hai|bilkul|aamaa|aama|aam|sari|seri|houdu|howdu|avunu|sare|athe|sheri|perfect|great|looks good|sounds good|all good|that's right|thats right|हाँ|हां|जी हाँ|हाँ जी|ठीक है|ஆமா|ஆமாம்|சரி|ಹೌದು|అవును|അതെ|ശരി)";
 
-const DENY_RE =
-  /^\s*(no|nope|cancel|stop|don't|dont|abort|discard|nahi|nahin|mat karo|illa|illai|vendaam|vendam|beda|vaddu|oddu|venda|नहीं|नही|रद्द|இல்லை|வேண்டாம்|ಬೇಡ|వద్దు|വേണ്ട)[\s.!?,]*$/i;
+const CONFIRM_ACTION =
+  "(?:confirm(?:\\s+it)?|confirm\\s+and\\s+save|save(?:\\s+(?:it|this|that))?(?:\\s+(?:kar\\s*do|kar\\s*de|kar\\s*dijiye|kar\\s*dena|pannu|pannunga|pannungo|pannidu|panni\\s+vidu|maadi|madi|maadu|madu|cheyandi|cheyi|cheyyi|chey|cheyyu|cheyyoo|aakku))?|do\\s+it|go\\s+ahead(?:\\s+and\\s+save(?:\\s+it)?)?|kar\\s*do|kar\\s*de|kar\\s*dijiye|kar\\s*dena|bhej\\s*do|likh\\s*lo|note\\s+kar\\s*lo|daal\\s*do|pannu|pannunga|maadi|cheyandi|cheyyu|सेव\\s*कर\\s*दो|सेव\\s*कर\\s*दीजिए|कर\\s*दो|சேவ்\\s*பண்ணு(?:ங்க)?|ಸೇವ್\\s*ಮಾಡಿ|సేవ్\\s*చేయండి|സേവ്\\s*ചെയ്യൂ)";
+
+const CONFIRM_RE = new RegExp(
+  `^\\s*(?:(?:${CONFIRM_PREFIX})(?:[\\s,]+(?:please\\s+)?(?:${CONFIRM_ACTION}))?(?:[\\s,]+(?:please|ji|boss|sir))?|(?:please\\s+)?(?:${CONFIRM_ACTION})(?:[\\s,]+(?:please|ji|boss|sir))?|correct)[\\s.!?,]*$`,
+  "i",
+);
+
+const DENY_PREFIX =
+  "(?:no|nope|nah|nahi|nahin|illa|illai|vendaam|vendam|beda|vaddu|oddu|venda|नहीं|नही|இல்லை|வேண்டாம்|ಬೇಡ|వద్దు|വേണ്ട)";
+
+const DENY_ACTION =
+  "(?:cancel(?:\\s+(?:it|this|that))?(?:\\s+(?:kar\\s*do|kar\\s*de|pannu|pannunga|maadi|cheyandi|cheyyu))?|stop|don't(?:\\s+save(?:\\s+it)?)?|dont(?:\\s+save(?:\\s+it)?)?|do\\s+not\\s+save(?:\\s+it)?|abort|discard|never\\s*mind|forget\\s+it|leave\\s+it|skip\\s+it|drop\\s+it|mat\\s+(?:save\\s+)?karo|save\\s+mat\\s+karo|rehne\\s*do|rahne\\s*do|chhod\\s*do|chhodo|nahi\\s+chahiye|nahin\\s+chahiye|vidu|vidunga|bidi|रद्द(?:\\s*कर\\s*दो)?|रहने\\s*दो|छोड़ो|मत\\s*करो|सेव\\s*मत\\s*करो|ரத்து\\s*செய்|விடுங்க|ಬೇಡ\\s*ಬಿಡಿ|వద్దులే)";
+
+const DENY_RE = new RegExp(
+  `^\\s*(?:(?:${DENY_PREFIX})(?:[\\s,]+(?:thanks|thank\\s+you|${DENY_ACTION}))?|(?:please\\s+)?(?:${DENY_ACTION}))[\\s.!?,]*$`,
+  "i",
+);
 
 const HELP_RE = /\b(help|what can you do|commands|madad|udhavi|sahaya|సహాయం|സഹായം)\b/i;
 
@@ -508,6 +524,7 @@ export function parseWithRules(
   ctx: WorkshopContext,
   now: Date = new Date(),
   history?: ConversationTurn[],
+  hasPendingAction = false,
 ): Intent {
   const text = rawText.trim();
   if (!text) return { kind: "unknown", raw: rawText };
@@ -518,7 +535,11 @@ export function parseWithRules(
     return { kind: "switch_language", language: switchLang };
   }
 
-  // 2. Confirm / Deny (short replies)
+  // 2. Confirm / Deny (short & natural code-mixed replies)
+  // When no pending action exists, treat standalone praise like "great"/"perfect" as thanks rather than confirm.
+  if (!hasPendingAction && /^\s*(great|awesome|cool|nice|perfect)[\s.!?,]*$/i.test(text)) {
+    return { kind: "chat", topic: "thanks" };
+  }
   if (CONFIRM_RE.test(text)) return { kind: "confirm" };
   if (DENY_RE.test(text)) return { kind: "deny" };
 
@@ -536,12 +557,16 @@ export function parseWithRules(
     return { kind: "out_of_scope", raw: rawText, topic: outOfScopeTopic };
   }
 
-  // 5. Correction (explicit "no, ..." or "change ..." or standalone unit reply "inches"/"cm"/"feet")
+  // 5. Correction (explicit "no, ..." / "change ..." / Hinglish "... kar do" or standalone unit reply)
   if (/^\s*(?:in|inch|inches|cm|centimeters?|centimetres?|ft|foot|feet|m|meters?|metres?|mm)\s*$/i.test(text)) {
     const unit = normalizeUnit(text);
     if (unit) return { kind: "correction", raw: text, patch: { unit } };
   }
-  if (/^(?:no|nahi|illa|change|make it|actually|correct)\b/i.test(text)) {
+  const hasCorrectionCue =
+    /^(?:no|nahi|nahin|illa|change|make it|actually|correct|badal|update)\b/i.test(text) ||
+    (hasPendingAction &&
+      /\b(?:kar\s*do|kar\s*de|kardo|karde|pannu|pannunga|maadi|cheyandi|instead|rakh\s*do)\b/i.test(text));
+  if (hasCorrectionCue) {
     const measurements = extractMeasurements(text);
     const due = resolveDateExpr(text, now) ?? undefined;
     const mat = extractMaterial(text)?.value;
