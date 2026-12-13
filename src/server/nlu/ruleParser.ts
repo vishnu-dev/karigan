@@ -2,6 +2,8 @@ import { resolveDateExpr } from "./dates";
 import { detectLanguageSwitch } from "./language";
 import { matchEntity } from "./phonetics";
 import type {
+  ChatAspect,
+  ConversationTurn,
   Intent,
   Measurement,
   MeasurementUnit,
@@ -31,6 +33,15 @@ const DENY_RE =
   /^\s*(no|nope|cancel|stop|don't|dont|abort|discard|nahi|nahin|mat karo|illa|illai|vendaam|vendam|beda|vaddu|oddu|venda|नहीं|नही|रद्द|இல்லை|வேண்டாம்|ಬೇಡ|వద్దు|വേണ്ട)[\s.!?,]*$/i;
 
 const HELP_RE = /\b(help|what can you do|commands|madad|udhavi|sahaya|సహాయం|സഹായം)\b/i;
+
+const GREETING_RE =
+  /^\s*(hi|hello|hey|good morning|good afternoon|good evening|namaste|namaskar|vanakkam|namaskara|namaskaram|வணக்கம்|नमस्ते|नमस्कार|ನಮಸ್ಕಾರ|నమస్కారం|നമസ്കാരം)(?:\s+(?:karigan|there|everyone|sir|boss|ji))?[\s.!?,]*$/i;
+
+const THANKS_RE =
+  /^\s*(thanks|thank you|thankyou|thx|ty|shukriya|dhanyavaad|dhanyawad|nandri|dhanyavada|dhanyavaadalu|nanni|நன்றி|धन्यवाद|शुक्रिया|ಧನ್ಯವಾದ|ధన్యవాదాలు|നന്ദി|great|awesome|cool|nice|perfect|got it|okay thanks|ok thanks)(?:\s+(?:karigan|a lot|so much|very much))?[\s.!?,]*$/i;
+
+const GENERAL_CHAT_RE =
+  /^\s*(how are you|who are you|what is your name|what's your name|are you there|kaise ho|kaisi ho|eppadi irukka|eppadi irukkeenga|hegiddira|ela unnaru|sughamano)[\s.!?,]*$/i;
 
 const STAGES = [
   "cutting", "stitching", "ironing", "embroidery", "finishing",
@@ -284,11 +295,151 @@ function detectStageInClause(clause: string): string | undefined {
   return undefined;
 }
 
-function extractOrderRef(text: string, ctx: WorkshopContext): OrderRef {
+function isQuestionUtterance(text: string): boolean {
+  const trimmed = text.trim();
+  if (trimmed.endsWith("?")) return true;
+  return /^(?:what(?:'s| is| are)?|who(?:'s| is| are)?|when(?:'s| is| are)?|where(?:'s| is| are)?|which|how(?:\s+many|\s+much|\s+far|\s+is|\s+are)?|is|are|was|were|has|have|does|do|did|tell me|can you tell|what about|how about|and what|enna|yaar|yaaru|eppo|kya|kaun|kab|kitne|yenu|yavaga|emi|evaru|eppudu|entha|aaru)\b/i.test(
+    trimmed,
+  );
+}
+
+function hasFollowupPronoun(text: string): boolean {
+  return /\b(it|its|that|this|that one|this one|first one|second one|third one|fourth one|fifth one|1st|2nd|3rd|4th|5th|her|his|their|the order|that order|this order|same one|usko|uska|uski|adha|athu|idhu)\b/i.test(
+    text,
+  );
+}
+
+function resolveOrderCodeFromHistory(text: string, history?: ConversationTurn[]): string | undefined {
+  if (!history || history.length === 0) return undefined;
+  let latestCodes: string[] | undefined;
+  for (let i = history.length - 1; i >= 0; i--) {
+    const codes = history[i].orderCodes;
+    if (codes && codes.length > 0) {
+      latestCodes = codes;
+      break;
+    }
+  }
+  if (!latestCodes || latestCodes.length === 0) return undefined;
+
+  if (/\b(first|1st|one)\b/i.test(text) && latestCodes[0]) return latestCodes[0];
+  if (/\b(second|2nd|two)\b/i.test(text) && latestCodes[1]) return latestCodes[1];
+  if (/\b(third|3rd|three)\b/i.test(text) && latestCodes[2]) return latestCodes[2];
+  if (/\b(fourth|4th|four)\b/i.test(text) && latestCodes[3]) return latestCodes[3];
+  if (/\b(fifth|5th|five)\b/i.test(text) && latestCodes[4]) return latestCodes[4];
+  return latestCodes[0];
+}
+
+function extractMentionedMember(text: string, ctx: WorkshopContext): string | undefined {
+  for (const mem of ctx.members) {
+    for (const alias of [mem.name, ...mem.aliases]) {
+      if (alias.length < 2) continue;
+      const re = new RegExp(`\\b${alias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i");
+      if (re.test(text)) return mem.name;
+    }
+  }
+  for (const tm of ctx.teams) {
+    for (const alias of [tm.name, ...tm.aliases]) {
+      if (alias.length < 2) continue;
+      const re = new RegExp(`\\b${alias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i");
+      if (re.test(text)) return tm.name;
+    }
+  }
+  return undefined;
+}
+
+function extractOrderRef(text: string, ctx: WorkshopContext, history?: ConversationTurn[]): OrderRef {
   const code = extractOrderCode(text);
   const customer = extractCustomer(text, ctx)?.value;
   const product = extractProduct(text)?.value;
-  return { code, customer, product, raw: text };
+  const resolvedCode =
+    code ?? (!customer && !product ? resolveOrderCodeFromHistory(text, history) : undefined);
+  return { code: resolvedCode, customer, product, raw: text };
+}
+
+function detectWorkshopQuestion(
+  text: string,
+  ctx: WorkshopContext,
+  history?: ConversationTurn[],
+): Intent | null {
+  const hasCreateVerb = /\b(new|create|add|book|order|pudhu|puthu|naya|hosa|kotha|puthiya|use panni)\b/i.test(text);
+  if (hasCreateVerb && !isQuestionUtterance(text)) return null;
+  // If the utterance specifies numeric measurements (e.g. "38 chest, 42 length"), it's an order or correction, not a question
+  if (extractMeasurements(text).length > 0) return null;
+
+  const questionLike = isQuestionUtterance(text);
+  const inquiryCue =
+    questionLike ||
+    /^(?:and\s+)?(?:what|how)\s+about\b/i.test(text) ||
+    /\b(tell me|more details|details|info|information|phone|mobile|number|contact|who is|who's|when is|when's|how many|how far|list\s+(?:workers|members|team))\b/i.test(
+      text,
+    );
+  if (!inquiryCue) return null;
+
+  const code = extractOrderCode(text);
+  const customer = extractCustomer(text, ctx)?.value;
+  const product = extractProduct(text)?.value;
+  const member = extractMentionedMember(text, ctx);
+  const historyCode = !code && !customer && !product ? resolveOrderCodeFromHistory(text, history) : undefined;
+  const target: OrderRef | undefined =
+    code || customer || product || historyCode
+      ? { code: code ?? historyCode, customer, product, raw: text }
+      : undefined;
+
+  // Team / roster / who is free
+  if (
+    /\b(who(?:'s| is| are)?\s+(?:on\s+(?:my|the)\s+team|in\s+(?:my|the)\s+(?:team|workshop)|works?\s+here|available|free)|(?:my|the)\s+(?:team|workers|staff|roster)|list\s+(?:workers|members|team))\b/i.test(
+      text,
+    )
+  ) {
+    return { kind: "chat", topic: "workshop_qa", aspect: "team" };
+  }
+
+  // Customer phone / contact
+  if (/\b(phone|mobile|number|contact|call)\b/i.test(text) && (customer || target?.code)) {
+    return { kind: "chat", topic: "workshop_qa", aspect: "customer_phone", target, who: customer };
+  }
+
+  // Worker workload ("how many tasks does Ramesh have", "what is Ramesh working on", "what about Ramesh")
+  if (
+    member &&
+    /\b(how many|what(?:'s| is| are)?|tasks?|orders?|work|working on|assigned|busy|free|load|workload|what about|how about)\b/i.test(
+      text,
+    ) &&
+    !/\b(assign|give|hand|allot)\b/i.test(text)
+  ) {
+    return { kind: "chat", topic: "workshop_qa", aspect: "workload", who: member };
+  }
+
+  // Specific aspects of an order (direct or follow-up)
+  let aspect: ChatAspect | undefined;
+  if (/\b(measurements?|size|sizes|dimensions?|chest|length|waist|width|height|how big)\b/i.test(text)) {
+    aspect = "measurements";
+  } else if (/\b(when\b.*(?:due|ready|deliver|deadline)|due date|deadline|delivery date|by when)\b/i.test(text)) {
+    aspect = "due_date";
+  } else if (/\b(who(?:'s| is| are)?\s+(?:working|assigned|doing|handling)|assigned to|assignee)\b/i.test(text)) {
+    aspect = "assignee";
+  } else if (/\b(materials?|fabric|cloth|wood|made of|what kind of)\b/i.test(text)) {
+    aspect = "materials";
+  } else if (/\b(stages?|tasks?|steps?|progress|status|how far|is .* (?:done|ready|complete|completed|finished|pending))\b/i.test(text)) {
+    aspect = "status";
+  } else if (
+    /\b(what about|how about|tell me more|more details|details|info|information|about (?:it|that|this|the (?:first|second|third|fourth|fifth)))\b/i.test(
+      text,
+    )
+  ) {
+    aspect = "details";
+  }
+
+  if (aspect && (target || hasFollowupPronoun(text))) {
+    return { kind: "chat", topic: "workshop_qa", aspect, target };
+  }
+
+  // Generic "what about <Customer>?" or "what about the second one?"
+  if (/^(?:and\s+)?(?:what|how)\s+about\b/i.test(text) && target) {
+    return { kind: "chat", topic: "workshop_qa", aspect: "details", target };
+  }
+
+  return null;
 }
 
 const OUT_OF_SCOPE_PATTERNS: Array<{ topic: string; re: RegExp }> = [
@@ -324,7 +475,7 @@ function hasWorkshopSignal(text: string, ctx: WorkshopContext): boolean {
   if (extractMaterial(text)) return true;
   if (detectStageInClause(text)) return true;
   if (extractMeasurements(text).length > 0) return true;
-  if (/\b(task|tasks|job|jobs|workshop|customer|worker|tailor|carpenter|mason|painter|decorator|ஆர்டர்|வேலை|ऑर्डर|काम|ಆರ್ಡರ್|ಕೆಲಸ|ఆర్డర్|పని|ഓർഡർ|ജോലി)\b/i.test(text)) {
+  if (/\b(task|tasks|job|jobs|workshop|customer|worker|workers|team|staff|roster|assigned|working on|delivery|deliveries|measurements?|due|tailor|carpenter|mason|painter|decorator|ஆர்டர்|வேலை|ऑर्डर|काम|ಆರ್ಡರ್|ಕೆಲಸ|ఆర్డర్|పని|ഓർഡർ|ജോലി)\b/i.test(text)) {
     return true;
   }
   for (const cust of ctx.customers) {
@@ -356,6 +507,7 @@ export function parseWithRules(
   rawText: string,
   ctx: WorkshopContext,
   now: Date = new Date(),
+  history?: ConversationTurn[],
 ): Intent {
   const text = rawText.trim();
   if (!text) return { kind: "unknown", raw: rawText };
@@ -373,6 +525,11 @@ export function parseWithRules(
   // 3. Help
   if (HELP_RE.test(text)) return { kind: "help" };
 
+  // 3b. Conversational greetings, thanks, and general small-talk
+  if (GREETING_RE.test(text)) return { kind: "chat", topic: "greeting" };
+  if (THANKS_RE.test(text)) return { kind: "chat", topic: "thanks" };
+  if (GENERAL_CHAT_RE.test(text)) return { kind: "chat", topic: "general" };
+
   // 4. Out-of-scope check (before correction/progress/create_order to avoid false positives)
   const outOfScopeTopic = detectOutOfScope(text, ctx);
   if (outOfScopeTopic) {
@@ -389,9 +546,17 @@ export function parseWithRules(
     const due = resolveDateExpr(text, now) ?? undefined;
     const mat = extractMaterial(text)?.value;
     const cust = extractCustomer(text, ctx)?.value;
+    const prod = extractProduct(text)?.value;
+    const assignee = extractMentionedMember(text, ctx);
+    const stage = detectStageInClause(text);
     const unitMatch = text.match(/\b(in|inch|inches|cm|ft|foot|feet|m|mm)\b/i);
     const unit = normalizeUnit(unitMatch?.[1]);
-    if (measurements.length > 0 || due || mat || cust || unit) {
+    const qtyMatch = replaceNumberWords(text).match(/\b(\d+)\s*(?:pieces?|pcs|sets?|units?|kurtas?|blouses?|shirts?|tables?|chairs?)?\b/i);
+    const quantity =
+      measurements.length === 0 && !due && qtyMatch && /\b(pieces?|pcs|sets?|quantity|qty|make it \d+)\b/i.test(text)
+        ? Number(qtyMatch[1])
+        : undefined;
+    if (measurements.length > 0 || due || mat || cust || prod || assignee || stage || unit || quantity) {
       return {
         kind: "correction",
         raw: text,
@@ -400,7 +565,11 @@ export function parseWithRules(
           due,
           materials: mat,
           customer: cust,
+          product: prod,
+          assignee,
+          stage,
           unit,
+          quantity,
         },
       };
     }
@@ -421,9 +590,16 @@ export function parseWithRules(
     return { kind: "summary", period, worker };
   }
 
-  // 7. Deliver intent
-  if (/\b(deliver|delivered|mark.*delivered|handed over|koduthachu|de diya)\b/i.test(text) && !/\b(delivery\s+(?:by|on|next|today|tomorrow|friday|thursday|monday|tuesday|wednesday|saturday|sunday)|deliveries)\b/i.test(text)) {
-    return { kind: "deliver", target: extractOrderRef(text, ctx) };
+  // 7. Deliver intent (skip if user is asking a question like "when is it delivered?")
+  const questionLike = isQuestionUtterance(text);
+  if (
+    !questionLike &&
+    /\b(deliver|delivered|mark.*delivered|handed over|koduthachu|de diya)\b/i.test(text) &&
+    !/\b(delivery\s+(?:by|on|next|today|tomorrow|friday|thursday|monday|tuesday|wednesday|saturday|sunday)|deliveries)\b/i.test(
+      text,
+    )
+  ) {
+    return { kind: "deliver", target: extractOrderRef(text, ctx, history) };
   }
 
   // 8. Queries: my_tasks, deliveries, urgent, overdue, pending, order_lookup
@@ -457,6 +633,12 @@ export function parseWithRules(
     return { kind: "query", scope: "deliveries", period };
   }
 
+  // 8b. Conversational / follow-up workshop Q&A (check before generic show/find & before progress/create)
+  const qaIntent = detectWorkshopQuestion(text, ctx, history);
+  if (qaIntent) {
+    return qaIntent;
+  }
+
   if (/\b(show|find|check|list|search|status of|what happened to)\b/i.test(text)) {
     if (/\b(pending|open|baaki)\b/i.test(text)) {
       return { kind: "query", scope: "pending" };
@@ -473,25 +655,27 @@ export function parseWithRules(
     }
   }
 
-  // 9. Progress updates (check before create_order because progress mentions products/stages)
+  // 9. Progress updates (check before create_order because progress mentions products/stages; skip questions)
   const clauses = text.split(/[.!?\n;]+|\band\b/i).map((c) => c.trim()).filter(Boolean);
   const progressUpdates: Array<{ target: OrderRef; stage?: string; status: TaskStatus }> = [];
-  const globalRef = extractOrderRef(text, ctx);
-  for (const clause of clauses) {
-    const status = detectStatusInClause(clause);
-    if (!status) continue;
-    const stage = detectStageInClause(clause);
-    const clauseRef = extractOrderRef(clause, ctx);
-    progressUpdates.push({
-      target: {
-        code: clauseRef.code ?? globalRef.code,
-        customer: clauseRef.customer ?? globalRef.customer,
-        product: clauseRef.product ?? globalRef.product,
-        raw: clause,
-      },
-      stage,
-      status,
-    });
+  const globalRef = extractOrderRef(text, ctx, history);
+  if (!questionLike) {
+    for (const clause of clauses) {
+      const status = detectStatusInClause(clause);
+      if (!status) continue;
+      const stage = detectStageInClause(clause);
+      const clauseRef = extractOrderRef(clause, ctx);
+      progressUpdates.push({
+        target: {
+          code: clauseRef.code ?? globalRef.code,
+          customer: clauseRef.customer ?? globalRef.customer,
+          product: clauseRef.product ?? globalRef.product,
+          raw: clause,
+        },
+        stage,
+        status,
+      });
+    }
   }
   const hasCreateVerb = /\b(new|create|add|book|order|pudhu|puthu|naya|hosa|kotha|puthiya|use panni)\b/i.test(text);
   if (progressUpdates.length > 0 && !hasCreateVerb) {
@@ -500,14 +684,16 @@ export function parseWithRules(
 
   // 10. Standalone assign_work (when NOT creating a new order)
   const isAssignOnly =
-    /\b(assign|give|hand over|allot|kudu|kodu|kodi|ivvu|kodukku)\b/i.test(text) && !hasCreateVerb;
+    !questionLike &&
+    /\b(assign|give|hand over|allot|kudu|kodu|kodi|ivvu|kodukku)\b/i.test(text) &&
+    !hasCreateVerb;
   if (isAssignOnly) {
     const assignments = extractAssignments(text, ctx);
     const due = resolveDateExpr(text, now);
     if (assignments.length > 0) {
       return {
         kind: "assign_work",
-        target: extractOrderRef(text, ctx),
+        target: extractOrderRef(text, ctx, history),
         stage: assignments[0].stage,
         assignee: assignments[0].assignee,
         due: due ? { value: due, raw: due.raw, certain: !due.ambiguous } : undefined,
@@ -521,7 +707,7 @@ export function parseWithRules(
       const stage = detectStageInClause(targetStr);
       return {
         kind: "assign_work",
-        target: extractOrderRef(targetStr, ctx),
+        target: extractOrderRef(targetStr, ctx, history),
         stage,
         assignee,
         due: due ? { value: due, raw: due.raw, certain: !due.ambiguous } : undefined,
@@ -529,44 +715,46 @@ export function parseWithRules(
     }
   }
 
-  // 11. Create order
-  const product = extractProduct(text);
-  const customer = extractCustomer(text, ctx);
-  const measurements = extractMeasurements(text);
-  const materials = extractMaterial(text);
-  const due = resolveDateExpr(text, now);
-  const assignments = extractAssignments(text, ctx);
+  // 11. Create order (skip pure questions)
+  if (!questionLike) {
+    const product = extractProduct(text);
+    const customer = extractCustomer(text, ctx);
+    const measurements = extractMeasurements(text);
+    const materials = extractMaterial(text);
+    const due = resolveDateExpr(text, now);
+    const assignments = extractAssignments(text, ctx);
 
-  const hasExplicitOrderWord = /\b(order|orders|ஆர்டர்|ऑर्डर|ಆರ್ಡರ್|ఆర్డర్|ഓർഡർ)\b/i.test(text);
-  const hasOrderSignal = Boolean(
-    product || customer || measurements.length > 0 || materials || due || assignments.length > 0,
-  );
+    const hasExplicitOrderWord = /\b(order|orders|ஆர்டர்|ऑर्डर|ಆರ್ಡರ್|ఆర్డర్|ഓർഡർ)\b/i.test(text);
+    const hasOrderSignal = Boolean(
+      product || customer || measurements.length > 0 || materials || due || assignments.length > 0,
+    );
 
-  if ((hasCreateVerb && (hasOrderSignal || hasExplicitOrderWord)) || (product && (customer || measurements.length > 0 || materials || due))) {
-    const normText = replaceNumberWords(text);
-    const specs: Record<string, string> = {};
-    const seatsMatch = normText.match(/\b(\d+)\s*[- ]?seat(?:s|er)?\b/i);
-    if (seatsMatch) specs.seats = `${seatsMatch[1]}-seater`;
+    if ((hasCreateVerb && (hasOrderSignal || hasExplicitOrderWord)) || (product && (customer || measurements.length > 0 || materials || due))) {
+      const normText = replaceNumberWords(text);
+      const specs: Record<string, string> = {};
+      const seatsMatch = normText.match(/\b(\d+)\s*[- ]?seat(?:s|er)?\b/i);
+      if (seatsMatch) specs.seats = `${seatsMatch[1]}-seater`;
 
-    let quantity: Slot<number> | undefined;
-    const qtyMatch = normText.match(/\b(?:qty|quantity|×|x)\s*(\d+)\b|\b(\d+)\s+(?:pieces?|pcs|sets?|uniforms?|shirts?|kurtas?|blouses?|chairs?)\b/i);
-    if (qtyMatch) {
-      const num = Number(qtyMatch[1] ?? qtyMatch[2]);
-      if (num > 0) quantity = { value: num, raw: qtyMatch[0], certain: true };
+      let quantity: Slot<number> | undefined;
+      const qtyMatch = normText.match(/\b(?:qty|quantity|×|x)\s*(\d+)\b|\b(\d+)\s+(?:pieces?|pcs|sets?|uniforms?|shirts?|kurtas?|blouses?|chairs?)\b/i);
+      if (qtyMatch) {
+        const num = Number(qtyMatch[1] ?? qtyMatch[2]);
+        if (num > 0) quantity = { value: num, raw: qtyMatch[0], certain: true };
+      }
+
+      return {
+        kind: "create_order",
+        customer,
+        product,
+        trade: ctx.trade,
+        quantity,
+        measurements,
+        materials,
+        specs,
+        due: due ? { value: due, raw: due.raw, certain: !due.ambiguous } : undefined,
+        assignments,
+      };
     }
-
-    return {
-      kind: "create_order",
-      customer,
-      product,
-      trade: ctx.trade,
-      quantity,
-      measurements,
-      materials,
-      specs,
-      due: due ? { value: due, raw: due.raw, certain: !due.ambiguous } : undefined,
-      assignments,
-    };
   }
 
   return { kind: "unknown", raw: rawText };

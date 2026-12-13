@@ -954,7 +954,22 @@ export class SupabaseStore implements KariganStore {
     const openOrders = orders
       .filter((o) => o.status !== "Delivered" && o.status !== "Cancelled")
       .slice(0, 20)
-      .map((o) => ({ code: o.code, customer: o.customer_name, product: o.product, status: o.status }));
+      .map((o) => ({
+        code: o.code,
+        customer: o.customer_name,
+        product: o.product,
+        status: o.status,
+        dueDate: o.due_date,
+        materials: o.materials,
+        quantity: o.quantity,
+        measurements: o.measurements.map((m) => ({ name: m.name, value: m.value, unit: m.unit })),
+        tasks: o.tasks.map((tk) => ({
+          stage: tk.stage,
+          assignee: tk.assignee_name ?? null,
+          status: tk.status,
+          dueDate: tk.due_date,
+        })),
+      }));
 
     return {
       workshopId,
@@ -963,7 +978,7 @@ export class SupabaseStore implements KariganStore {
       language: lang,
       members: members.map((m) => ({ id: m.id, name: m.name, aliases: m.aliases, role: m.role })),
       teams: teams.map((t) => ({ id: t.id, name: t.name, aliases: t.aliases })),
-      customers: customers.map((c) => ({ id: c.id, name: c.name, aliases: c.aliases })),
+      customers: customers.map((c) => ({ id: c.id, name: c.name, aliases: c.aliases, phone: c.phone })),
       openOrders,
     };
   }

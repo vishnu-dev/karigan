@@ -3,9 +3,10 @@ import { addDaysIso, DEFAULT_TIMEZONE, formatReadableDate, getTodayIso, resolveD
 import { parseUtterance } from "@/server/nlu/geminiParser";
 import { matchEntity } from "@/server/nlu/phonetics";
 import { extractMeasurements } from "@/server/nlu/ruleParser";
-import type { Intent, Measurement, OrderRef, WorkshopContext } from "@/server/nlu/types";
+import type { ConversationTurn, Intent, Measurement, OrderRef, WorkshopContext } from "@/server/nlu/types";
 import {
   LANG_LABELS,
+  type ChatMessage,
   type ClarifyCardData,
   type JobCardData,
   type Lang,
@@ -68,6 +69,12 @@ interface AssignWorkDraft {
   dueDate: string | null;
 }
 
+interface ClarifyAssignWorkDraft {
+  orderId: string;
+  stage?: string;
+  dueDate: string | null;
+}
+
 interface UpdateProgressDraft {
   orderId: string;
   orderCode: string;
@@ -86,6 +93,63 @@ interface DeliverDraft {
 interface ClarifyOrderChoiceDraft {
   originalIntent: Intent;
   candidates: Array<{ orderId: string; code: string; customerName: string; product: string }>;
+}
+
+function extractOrderCodesFromMessage(msg: ChatMessage): string[] {
+  const codes: string[] = [];
+  const add = (c?: string | null) => {
+    if (!c) return;
+    const norm = c.trim().toUpperCase();
+    if (/^[A-Z]{2,3}-\d{3,5}$/.test(norm) && !codes.includes(norm)) {
+      codes.push(norm);
+    }
+  };
+  if (msg.card) {
+    if (msg.card.type === "job_card") {
+      add(msg.card.orderCode);
+    } else if (msg.card.type === "task_list") {
+      for (const tk of msg.card.tasks) add(tk.orderCode);
+    } else if (msg.card.type === "clarify") {
+      for (const opt of msg.card.options) add(opt.utterance);
+    }
+  }
+  const matches = msg.text.match(/\b[A-Z]{2,3}-\d{3,5}\b/gi);
+  if (matches) {
+    for (const m of matches) add(m);
+  }
+  return codes;
+}
+
+function buildConversationHistory(messages: ChatMessage[], excludeId?: string): ConversationTurn[] {
+  return messages
+    .filter((m) => m.id !== excludeId)
+    .slice(-8)
+    .map((m) => {
+      const orderCodes = extractOrderCodesFromMessage(m);
+      return {
+        role: m.role,
+        text: m.text,
+        orderCodes: orderCodes.length > 0 ? orderCodes : undefined,
+      };
+    });
+}
+
+function getMostRecentOrderCode(history: ConversationTurn[]): string | undefined {
+  for (let i = history.length - 1; i >= 0; i--) {
+    const codes = history[i].orderCodes;
+    if (codes && codes.length > 0) return codes[0];
+  }
+  return undefined;
+}
+
+function cleanClarifyAnswer(raw: string, field: "customer" | "product"): string {
+  let cleaned = raw.trim().replace(/[.!?]+$/, "").trim();
+  if (field === "customer") {
+    cleaned = cleaned.replace(/^(?:it(?:'s| is)\s+for|this\s+is\s+for|for|customer(?:\s+name)?\s+is|name\s+is)\s+/i, "");
+  } else {
+    cleaned = cleaned.replace(/^(?:it(?:'s| is)\s+(?:a|an)?|make\s+it\s+(?:a|an)?|item\s+is|product\s+is|a|an)\s+/i, "");
+  }
+  return cleaned.trim() || raw.trim();
 }
 
 function resolveWorkerOrTeam(
@@ -477,6 +541,20 @@ async function prepareOrderAction(
           utterance: `Assign ${order.code} ${intent.stage ?? "work"} to ${name}`,
         })),
       };
+      const clarifyDraft: ClarifyAssignWorkDraft = {
+        orderId: order.id,
+        stage: intent.stage,
+        dueDate: intent.due?.value.isoDate ?? order.due_date,
+      };
+      await store.setPendingAction({
+        memberId: member.id,
+        workshopId: member.workshop_id,
+        actionType: "clarify_assign_work",
+        payload: clarifyDraft,
+        summaryText: card.question,
+        card,
+        now,
+      });
       return { text: card.question, card };
     }
     const draft: AssignWorkDraft = {
@@ -603,6 +681,207 @@ async function prepareOrderAction(
   return { text: t.confirmPrompt(summary), card };
 }
 
+async function answerChatIntent(
+  store: KariganStore,
+  member: Member,
+  ctx: WorkshopContext,
+  intent: Extract<Intent, { kind: "chat" }>,
+  history: ConversationTurn[],
+): Promise<{ text: string; card: MessageCard | null }> {
+  const t = getTemplates(member.language);
+
+  if (intent.topic === "greeting") {
+    return { text: intent.reply?.trim() || t.greeting(member.name), card: null };
+  }
+  if (intent.topic === "thanks") {
+    return { text: intent.reply?.trim() || t.thanks, card: null };
+  }
+  if (intent.topic === "general") {
+    return { text: intent.reply?.trim() || t.generalChat(member.name), card: null };
+  }
+
+  // Grounded workshop Q&A: if Gemini produced a grounded reply in the user's language, use it
+  if (intent.reply?.trim()) {
+    return { text: intent.reply.trim(), card: null };
+  }
+
+  // Deterministic store-backed Q&A fallback (offline / rules / quota-exceeded)
+  const aspect = intent.aspect ?? "details";
+
+  if (aspect === "team") {
+    const workers = ctx.members.filter((m) => m.role === "worker");
+    const teams = ctx.teams.map((tm) => tm.name);
+    if (member.role === "leader") {
+      const openOrders = (await store.listOrders(member.workshop_id)).filter(
+        (o) => o.status !== "Delivered" && o.status !== "Cancelled",
+      );
+      const taskCounts = new Map<string, number>();
+      for (const o of openOrders) {
+        for (const tk of o.tasks) {
+          if (tk.status === "Completed") continue;
+          if (tk.assignee_name) {
+            taskCounts.set(tk.assignee_name, (taskCounts.get(tk.assignee_name) ?? 0) + 1);
+          }
+        }
+      }
+      const workerParts = workers.map((w) => {
+        const count = taskCounts.get(w.name) ?? 0;
+        return count === 0 ? `${w.name} (free)` : `${w.name} (${count} open)`;
+      });
+      const teamSuffix = teams.length > 0 ? ` Teams: ${teams.join(", ")}.` : "";
+      return {
+        text: workerParts.length > 0 ? `Your team: ${workerParts.join(", ")}.${teamSuffix}` : "No workers added yet.",
+        card: null,
+      };
+    }
+    const names = workers.map((w) => w.name);
+    return {
+      text: names.length > 0 ? `Workshop team: ${names.join(", ")}.` : "No workers listed yet.",
+      card: null,
+    };
+  }
+
+  if (aspect === "customer_phone") {
+    if (member.role !== "leader") {
+      return { text: t.leaderOnlyAction, card: null };
+    }
+    let customerName = intent.who ?? intent.target?.customer;
+    if (!customerName) {
+      const ref: OrderRef = intent.target ?? { code: getMostRecentOrderCode(history) };
+      const matches = await findMatchingOrders(store, member.workshop_id, ref);
+      customerName = matches[0]?.customer_name;
+    }
+    if (customerName) {
+      const matched = matchEntity(customerName, ctx.customers);
+      const cust = matched ? ctx.customers.find((c) => c.id === matched.entity.id) : undefined;
+      if (cust?.phone) {
+        return { text: `${cust.name}'s phone number is ${cust.phone}.`, card: null };
+      }
+      if (cust) {
+        return { text: `No phone number is saved for ${cust.name} yet.`, card: null };
+      }
+    }
+    return { text: t.noMatchingOrders, card: null };
+  }
+
+  if (aspect === "workload" && intent.who) {
+    const resolved = resolveWorkerOrTeam(intent.who, ctx);
+    const askingSelf = resolved.memberId === member.id;
+    if (member.role !== "leader" && !askingSelf) {
+      return { text: t.leaderOnlyAction, card: null };
+    }
+    const openOrders = (await store.listOrders(member.workshop_id)).filter(
+      (o) => o.status !== "Delivered" && o.status !== "Cancelled",
+    );
+    const tasks: Array<{ orderCode: string; customer: string; product: string; stage: string; status: TaskStatus; dueDate: string | null }> = [];
+    for (const o of openOrders) {
+      for (const tk of o.tasks) {
+        if (tk.status === "Completed") continue;
+        const hit =
+          (resolved.memberId && tk.assignee_member_id === resolved.memberId) ||
+          (resolved.teamId && tk.assignee_team_id === resolved.teamId) ||
+          tk.assignee_name?.toLowerCase() === resolved.name.toLowerCase();
+        if (hit) {
+          tasks.push({
+            orderCode: o.code,
+            customer: o.customer_name,
+            product: o.product,
+            stage: tk.stage,
+            status: tk.status,
+            dueDate: tk.due_date ?? o.due_date,
+          });
+        }
+      }
+    }
+    if (tasks.length === 0) {
+      return { text: `${resolved.name} has no open tasks right now.`, card: null };
+    }
+    const listStr = tasks
+      .slice(0, 4)
+      .map((tk) => `${tk.stage} on ${tk.orderCode} (${tk.customer}'s ${tk.product}, ${tk.status})`)
+      .join("; ");
+    return {
+      text: `${resolved.name} has ${tasks.length} open ${tasks.length === 1 ? "task" : "tasks"}: ${listStr}.`,
+      card: null,
+    };
+  }
+
+  // Order-focused Q&A (measurements, due_date, assignee, tasks, materials, status, details)
+  const ref: OrderRef = {
+    code: intent.target?.code ?? (!intent.target?.customer && !intent.target?.product ? getMostRecentOrderCode(history) : undefined),
+    customer: intent.target?.customer,
+    product: intent.target?.product,
+    raw: intent.target?.raw,
+  };
+
+  let matches = await findMatchingOrders(store, member.workshop_id, ref);
+  if (member.role !== "leader") {
+    const myTaskOrderIds = new Set((await store.getMemberTasks(member)).map((tk) => tk.order_id));
+    matches = matches.filter((o) => myTaskOrderIds.has(o.id));
+  }
+
+  if (matches.length === 0) {
+    return { text: t.noMatchingOrders, card: null };
+  }
+
+  const order = matches[0];
+  const label = `${order.code} (${order.customer_name}'s ${order.product})`;
+
+  if (aspect === "measurements") {
+    if (order.measurements.length === 0) {
+      return { text: `No measurements are recorded for ${label}.`, card: null };
+    }
+    const mStr = order.measurements.map((m) => `${m.name} ${m.value}${m.unit ? ` ${m.unit}` : ""}`).join(", ");
+    return { text: `Measurements for ${label}: ${mStr}.`, card: null };
+  }
+
+  if (aspect === "due_date") {
+    if (!order.due_date) {
+      return { text: `No due date is set for ${label}.`, card: null };
+    }
+    return { text: `${label} is due on ${formatReadableDate(order.due_date)}.`, card: null };
+  }
+
+  if (aspect === "materials") {
+    if (!order.materials) {
+      return { text: `No materials are recorded for ${label}.`, card: null };
+    }
+    return { text: `${label} uses ${order.materials}.`, card: null };
+  }
+
+  if (aspect === "assignee" || aspect === "tasks") {
+    if (order.tasks.length === 0) {
+      return { text: `No tasks are assigned yet for ${label}.`, card: null };
+    }
+    const tStr = order.tasks
+      .map((tk) => `${tk.stage} → ${tk.assignee_name ?? "Unassigned"} (${tk.status})`)
+      .join(", ");
+    return { text: `${label} tasks: ${tStr}.`, card: null };
+  }
+
+  if (aspect === "status") {
+    const tStr =
+      order.tasks.length > 0
+        ? ` Tasks: ${order.tasks.map((tk) => `${tk.stage} (${tk.status})`).join(", ")}.`
+        : "";
+    const dueStr = order.due_date ? ` Due ${formatReadableDate(order.due_date)}.` : "";
+    return { text: `${label} is currently ${order.status}.${dueStr}${tStr}`, card: null };
+  }
+
+  // Full details
+  const parts: string[] = [`${label} — status: ${order.status}`];
+  if (order.quantity > 1) parts.push(`qty: ${order.quantity}`);
+  if (order.due_date) parts.push(`due: ${formatReadableDate(order.due_date)}`);
+  if (order.materials) parts.push(`materials: ${order.materials}`);
+  if (order.measurements.length > 0) {
+    parts.push(`measurements: ${order.measurements.map((m) => `${m.name} ${m.value}${m.unit ? ` ${m.unit}` : ""}`).join(", ")}`);
+  }
+  if (order.tasks.length > 0) {
+    parts.push(`tasks: ${order.tasks.map((tk) => `${tk.stage} → ${tk.assignee_name ?? "Unassigned"} (${tk.status})`).join(", ")}`);
+  }
+  return { text: parts.join("; ") + ".", card: null };
+}
+
 export async function handleUtterance(
   store: KariganStore,
   memberId: string,
@@ -618,6 +897,9 @@ export async function handleUtterance(
   const todayIso = getTodayIso(now, timeZone);
 
   const t = getTemplates(member.language);
+  const recentPage = await store.listMessages(member.id, { limit: 10 });
+  const history = buildConversationHistory(recentPage.messages);
+
   const userMsg = await store.saveMessage({
     workshopId: member.workshop_id,
     memberId: member.id,
@@ -680,6 +962,8 @@ export async function handleUtterance(
     pendingSummary: pending?.summary_text ?? null,
     skipGemini: quotaExceeded,
     timeZone,
+    history,
+    speaker: { name: member.name, role: member.role },
   });
 
   if (engine === "gemini" && !meta.skipQuotaCheck) {
@@ -692,7 +976,11 @@ export async function handleUtterance(
   }
 
   // 3. Handle pending action (confirm / deny / correction / clarification answer)
-  if (pending) {
+  // Allow side-questions (chat/help/query) to be answered without clobbering the pending action
+  const isSideQuestion =
+    intent.kind === "chat" || intent.kind === "help" || intent.kind === "query" || intent.kind === "switch_language";
+
+  if (pending && !isSideQuestion) {
     if (intent.kind === "deny") {
       await store.clearPendingAction(member.id);
       return reply(t.cancelled, null, engine, member.language, quotaExceeded);
@@ -729,11 +1017,11 @@ export async function handleUtterance(
           return reply(next.text, next.card, engine, member.language, quotaExceeded);
         }
       } else if (draft.awaitingField === "customer") {
-        draft.customer = text.trim();
+        draft.customer = cleanClarifyAnswer(text, "customer");
         const next = await validateAndPromptCreateOrder(store, member, ctx, draft, now);
         return reply(next.text, next.card, engine, member.language, quotaExceeded);
       } else if (draft.awaitingField === "product") {
-        draft.product = text.trim();
+        draft.product = cleanClarifyAnswer(text, "product");
         const next = await validateAndPromptCreateOrder(store, member, ctx, draft, now);
         return reply(next.text, next.card, engine, member.language, quotaExceeded);
       } else if (draft.awaitingField === "due") {
@@ -746,15 +1034,51 @@ export async function handleUtterance(
       }
     }
 
+    if (pending.action_type === "clarify_assign_work") {
+      const clarifyDraft = pending.payload as ClarifyAssignWorkDraft;
+      const resolved = resolveWorkerOrTeam(text.trim(), ctx);
+      if (resolved.certain) {
+        await store.clearPendingAction(member.id);
+        const fullOrder = await store.getOrderById(member.workshop_id, clarifyDraft.orderId);
+        if (fullOrder) {
+          const next = await prepareOrderAction(
+            store,
+            member,
+            ctx,
+            {
+              kind: "assign_work",
+              target: { code: fullOrder.code },
+              stage: clarifyDraft.stage,
+              assignee: { value: resolved.name, raw: resolved.name, certain: true },
+              due: clarifyDraft.dueDate
+                ? { value: { isoDate: clarifyDraft.dueDate, raw: clarifyDraft.dueDate }, raw: clarifyDraft.dueDate, certain: true }
+                : undefined,
+            },
+            fullOrder,
+            now,
+          );
+          return reply(next.text, next.card, engine, member.language, quotaExceeded);
+        }
+      }
+    }
+
     if (pending.action_type === "clarify_order_choice") {
       const choiceDraft = pending.payload as ClarifyOrderChoiceDraft;
+      const lowerText = text.toLowerCase();
       let picked = choiceDraft.candidates.find(
         (c) =>
-          text.toLowerCase().includes(c.code.toLowerCase()) ||
-          text.toLowerCase().includes(c.customerName.toLowerCase()),
+          lowerText.includes(c.code.toLowerCase()) ||
+          lowerText.includes(c.customerName.toLowerCase()),
       );
+      if (!picked) {
+        const byProduct = choiceDraft.candidates.filter((c) => lowerText.includes(c.product.toLowerCase()));
+        if (byProduct.length === 1) picked = byProduct[0];
+      }
       if (!picked && /\b(first|1|1st|one)\b/i.test(text)) picked = choiceDraft.candidates[0];
       if (!picked && /\b(second|2|2nd|two)\b/i.test(text)) picked = choiceDraft.candidates[1];
+      if (!picked && /\b(third|3|3rd|three)\b/i.test(text)) picked = choiceDraft.candidates[2];
+      if (!picked && /\b(fourth|4|4th|four)\b/i.test(text)) picked = choiceDraft.candidates[3];
+      if (!picked && /\b(fifth|5|5th|five)\b/i.test(text)) picked = choiceDraft.candidates[4];
       if (picked) {
         await store.clearPendingAction(member.id);
         const fullOrder = await store.getOrderById(member.workshop_id, picked.orderId);
@@ -778,10 +1102,30 @@ export async function handleUtterance(
     if (intent.kind === "correction" && pending.action_type === "create_order") {
       const draft = pending.payload as CreateOrderDraft;
       if (intent.patch.customer) draft.customer = intent.patch.customer;
+      if (intent.patch.product) draft.product = intent.patch.product;
+      if (intent.patch.quantity) draft.quantity = intent.patch.quantity;
       if (intent.patch.materials) draft.materials = intent.patch.materials;
       if (intent.patch.due) draft.dueDate = intent.patch.due.isoDate;
       if (intent.patch.unit) {
         draft.measurements = draft.measurements.map((m) => ({ ...m, unit: intent.patch.unit }));
+      }
+      if (intent.patch.assignee) {
+        const res = resolveWorkerOrTeam(intent.patch.assignee, ctx);
+        const targetStage = intent.patch.stage ?? draft.assignments[0]?.stage ?? "work";
+        const existingIdx = draft.assignments.findIndex((a) => a.stage.toLowerCase() === targetStage.toLowerCase());
+        const updatedAssignment = {
+          stage: targetStage,
+          assigneeRaw: intent.patch.assignee,
+          assigneeName: res.name,
+          assigneeMemberId: res.memberId,
+          assigneeTeamId: res.teamId,
+          certain: res.certain,
+        };
+        if (existingIdx >= 0) {
+          draft.assignments[existingIdx] = updatedAssignment;
+        } else {
+          draft.assignments.push(updatedAssignment);
+        }
       }
       const patchedMeasurements = intent.patch.measurements ?? extractMeasurements(text);
       for (const pm of patchedMeasurements) {
@@ -795,6 +1139,31 @@ export async function handleUtterance(
       const next = await validateAndPromptCreateOrder(store, member, ctx, draft, now);
       return reply(next.text, next.card, engine, member.language, quotaExceeded);
     }
+
+    if (intent.kind === "correction" && pending.action_type === "assign_work") {
+      const draft = pending.payload as AssignWorkDraft;
+      const fullOrder = await store.getOrderById(member.workshop_id, draft.orderId);
+      if (fullOrder) {
+        const nextAssignee = intent.patch.assignee ?? draft.assigneeName;
+        const nextStage = intent.patch.stage ?? draft.stage;
+        const nextDue = intent.patch.due?.isoDate ?? draft.dueDate;
+        const next = await prepareOrderAction(
+          store,
+          member,
+          ctx,
+          {
+            kind: "assign_work",
+            target: { code: fullOrder.code },
+            stage: nextStage,
+            assignee: { value: nextAssignee, raw: nextAssignee, certain: true },
+            due: nextDue ? { value: { isoDate: nextDue, raw: nextDue }, raw: nextDue, certain: true } : undefined,
+          },
+          fullOrder,
+          now,
+        );
+        return reply(next.text, next.card, engine, member.language, quotaExceeded);
+      }
+    }
   }
 
   // 4. Dispatch fresh intents
@@ -806,6 +1175,11 @@ export async function handleUtterance(
 
   if (intent.kind === "help") {
     return reply(t.helpText, null, engine, member.language, quotaExceeded);
+  }
+
+  if (intent.kind === "chat") {
+    const ans = await answerChatIntent(store, member, ctx, intent, history);
+    return reply(ans.text, ans.card, engine, member.language, quotaExceeded);
   }
 
   // RBAC: Leader-only intents
@@ -919,6 +1293,14 @@ export async function handleUtterance(
     const ref: OrderRef =
       intent.kind === "update_progress" ? intent.updates[0]?.target ?? {} : intent.target;
     let matches = await findMatchingOrders(store, member.workshop_id, ref);
+
+    // Follow-up resolution: if no explicit target matched and no customer/product was given, try most recent order from history
+    if (matches.length === 0 && !ref.code && !ref.customer && !ref.product) {
+      const recentCode = getMostRecentOrderCode(history);
+      if (recentCode) {
+        matches = await findMatchingOrders(store, member.workshop_id, { code: recentCode });
+      }
+    }
 
     if (matches.length === 0 && intent.kind === "update_progress") {
       const myTasks = await store.getMemberTasks(member);

@@ -54,6 +54,23 @@ export const AssignmentSlotSchema = z.object({
 export const PeriodSchema = z.enum(["today", "tomorrow", "week", "all"]);
 export type Period = z.infer<typeof PeriodSchema>;
 
+export const ChatTopicSchema = z.enum(["greeting", "thanks", "general", "workshop_qa"]);
+export type ChatTopic = z.infer<typeof ChatTopicSchema>;
+
+export const ChatAspectSchema = z.enum([
+  "measurements",
+  "due_date",
+  "status",
+  "assignee",
+  "tasks",
+  "materials",
+  "customer_phone",
+  "team",
+  "workload",
+  "details",
+]);
+export type ChatAspect = z.infer<typeof ChatAspectSchema>;
+
 export const IntentSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("create_order"),
@@ -126,6 +143,14 @@ export const IntentSchema = z.discriminatedUnion("kind", [
     }),
   }),
   z.object({
+    kind: z.literal("chat"),
+    topic: ChatTopicSchema,
+    reply: z.string().optional(),
+    target: OrderRefSchema.optional(),
+    who: z.string().optional(),
+    aspect: ChatAspectSchema.optional(),
+  }),
+  z.object({
     kind: z.literal("help"),
   }),
   z.object({
@@ -141,6 +166,24 @@ export const IntentSchema = z.discriminatedUnion("kind", [
 
 export type Intent = z.infer<typeof IntentSchema>;
 
+export interface ConversationTurn {
+  role: "user" | "assistant";
+  text: string;
+  orderCodes?: string[];
+}
+
+export interface OpenOrderContext {
+  code: string;
+  customer: string;
+  product: string;
+  status: string;
+  dueDate?: string | null;
+  materials?: string | null;
+  quantity?: number;
+  measurements?: Array<{ name: string; value: number; unit?: MeasurementUnit }>;
+  tasks?: Array<{ stage: string; assignee: string | null; status: TaskStatus; dueDate: string | null }>;
+}
+
 export interface WorkshopContext {
   workshopId: string;
   trade: Trade;
@@ -148,8 +191,8 @@ export interface WorkshopContext {
   language: Lang;
   members: Array<{ id: string; name: string; aliases: string[]; role: "leader" | "worker" }>;
   teams: Array<{ id: string; name: string; aliases: string[] }>;
-  customers: Array<{ id: string; name: string; aliases: string[] }>;
-  openOrders?: Array<{ code: string; customer: string; product: string; status: string }>;
+  customers: Array<{ id: string; name: string; aliases: string[]; phone?: string | null }>;
+  openOrders?: OpenOrderContext[];
 }
 
 export type { Lang, MeasurementUnit, TaskStatus, Trade };

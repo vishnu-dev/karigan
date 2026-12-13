@@ -41,8 +41,8 @@ export async function POST(req: NextRequest) {
       `The speaker is ${session.member.name} (${session.member.role}). Preferred language: ${langName}.`,
       `Workshop terms & names: ${keyterms.slice(0, 40).join(", ")}.`,
       "RULES:",
-      "- Whenever the user gives a command, asks about orders/tasks/summaries, confirms ('yes'/'aamaa'/'haan'), or cancels ('no'/'cancel'), ALWAYS call the tool `process_karigan_utterance` with their exact spoken request.",
-      "- NEVER invent order numbers, measurements, dates, or task statuses on your own. Always speak the exact response returned by `process_karigan_utterance` in a warm, concise voice.",
+      "- Whenever the user gives a command, asks about orders/tasks/measurements/due dates/team/summaries, asks a follow-up question, confirms ('yes'/'aamaa'/'haan'), or cancels ('no'/'cancel'), ALWAYS call the tool `process_karigan_utterance` with their exact spoken request.",
+      "- NEVER invent order numbers, measurements, dates, phone numbers, or task statuses on your own. Always speak the exact response returned by `process_karigan_utterance` in a warm, concise voice.",
       `- You ONLY help with workshop orders, task assignments, progress updates, deliveries, and summaries. If the user asks about anything unrelated (such as weather, jokes, news, sports, trivia, recipes, or personal topics), politely explain in ${langName} that you can only help with workshop tasks.`,
     ].join("\n");
 

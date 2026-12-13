@@ -232,4 +232,175 @@ describe("handleUtterance (dialogue manager)", () => {
       expect(resumed.card.customerName).toBe("Kavitha");
     }
   });
+
+  it("handles conversational greetings, thanks, and general questions in the member's language", async () => {
+    // mem-murugan defaults to Tamil; switch to English first to test English, then Tamil
+    await store.updateMember("mem-murugan", "ws-tailoring", { language: "en" });
+    const hi = await handleUtterance(store, "mem-murugan", "Hi", { confidence: 0.95, engine: "text", now: FIXED_NOW });
+    expect(hi.card).toBeNull();
+    expect(hi.text).toMatch(/hello murugan/i);
+
+    const thx = await handleUtterance(store, "mem-murugan", "Thanks!", { confidence: 0.95, engine: "text", now: FIXED_NOW });
+    expect(thx.text).toMatch(/welcome/i);
+
+    const who = await handleUtterance(store, "mem-murugan", "Who are you?", { confidence: 0.95, engine: "text", now: FIXED_NOW });
+    expect(who.text).toMatch(/karigan/i);
+
+    await store.updateMember("mem-murugan", "ws-tailoring", { language: "ta" });
+    const vanakkam = await handleUtterance(store, "mem-murugan", "Vanakkam", { confidence: 0.95, engine: "text", now: FIXED_NOW });
+    expect(vanakkam.text).toContain("வணக்கம்");
+  });
+
+  it("answers follow-up questions using conversation history (measurements, due date, assignees)", async () => {
+    await store.updateMember("mem-murugan", "ws-tailoring", { language: "en" });
+
+    // Turn 1: look up Meera's order
+    const lookup = await handleUtterance(store, "mem-murugan", "Show Meera's orders", {
+      confidence: 0.95,
+      engine: "text",
+      now: FIXED_NOW,
+    });
+    expect(lookup.card?.type).toBe("task_list");
+
+    // Turn 2: follow-up about measurements using pronoun "its"
+    const meas = await handleUtterance(store, "mem-murugan", "What are its measurements?", {
+      confidence: 0.95,
+      engine: "text",
+      now: new Date(FIXED_NOW.getTime() + 2000),
+    });
+    expect(meas.text).toMatch(/measurements|chest|length/i);
+
+    // Turn 3: follow-up about due date using pronoun "it"
+    const due = await handleUtterance(store, "mem-murugan", "When is it due?", {
+      confidence: 0.95,
+      engine: "text",
+      now: new Date(FIXED_NOW.getTime() + 4000),
+    });
+    expect(due.text).toMatch(/due/i);
+
+    // Turn 4: follow-up about assignee
+    const who = await handleUtterance(store, "mem-murugan", "Who is working on it?", {
+      confidence: 0.95,
+      engine: "text",
+      now: new Date(FIXED_NOW.getTime() + 6000),
+    });
+    expect(who.text).toMatch(/Ramesh|Imran|Lakshmi|tasks/i);
+
+    // Turn 5: status question should NOT trigger a progress mutation draft
+    const statusQ = await handleUtterance(store, "mem-murugan", "Is it done?", {
+      confidence: 0.95,
+      engine: "text",
+      now: new Date(FIXED_NOW.getTime() + 8000),
+    });
+    expect(statusQ.card).toBeNull();
+    expect(statusQ.text).toMatch(/currently/i);
+  });
+
+  it("resolves follow-up actions on the previously discussed order", async () => {
+    await store.updateMember("mem-murugan", "ws-tailoring", { language: "en" });
+
+    await handleUtterance(store, "mem-murugan", "Show Meera's orders", {
+      confidence: 0.95,
+      engine: "text",
+      now: FIXED_NOW,
+    });
+
+    const assign = await handleUtterance(store, "mem-murugan", "Assign ironing to Lakshmi", {
+      confidence: 0.95,
+      engine: "text",
+      now: new Date(FIXED_NOW.getTime() + 2000),
+    });
+    expect(assign.card?.type).toBe("job_card");
+    if (assign.card?.type === "job_card") {
+      expect(assign.card.mode).toBe("draft");
+      expect(assign.card.customerName).toBe("Meera");
+      expect(assign.card.assignments[0].assigneeName).toBe("Lakshmi");
+    }
+  });
+
+  it("answers team & workload conversational questions and enforces RBAC for workers", async () => {
+    await store.updateMember("mem-murugan", "ws-tailoring", { language: "en" });
+    await store.updateMember("mem-ramesh", "ws-tailoring", { language: "en" });
+
+    const team = await handleUtterance(store, "mem-murugan", "Who is on my team?", {
+      confidence: 0.95,
+      engine: "text",
+      now: FIXED_NOW,
+    });
+    expect(team.text).toContain("Ramesh");
+    expect(team.text).toContain("Imran");
+
+    const load = await handleUtterance(store, "mem-murugan", "How many tasks does Ramesh have?", {
+      confidence: 0.95,
+      engine: "text",
+      now: new Date(FIXED_NOW.getTime() + 2000),
+    });
+    expect(load.text).toMatch(/Ramesh has/i);
+
+    // Worker asking about another worker's workload is gated by RBAC
+    const workerBlocked = await handleUtterance(store, "mem-ramesh", "How many tasks does Imran have?", {
+      confidence: 0.95,
+      engine: "text",
+      now: new Date(FIXED_NOW.getTime() + 4000),
+    });
+    expect(workerBlocked.text).toMatch(/only the workshop leader/i);
+  });
+
+  it("answers a side question without cancelling a pending draft confirmation", async () => {
+    await store.updateMember("mem-murugan", "ws-tailoring", { language: "en" });
+    const beforeCount = (await store.listOrders("ws-tailoring")).length;
+
+    const draft = await handleUtterance(
+      store,
+      "mem-murugan",
+      "New kurta for Kavitha, 38 inch chest, due Thursday.",
+      { confidence: 0.95, engine: "text", now: FIXED_NOW },
+    );
+    expect(draft.card?.type).toBe("job_card");
+
+    // Ask a side question while confirmation is pending
+    const sideQ = await handleUtterance(store, "mem-murugan", "Who is on my team?", {
+      confidence: 0.95,
+      engine: "text",
+      now: new Date(FIXED_NOW.getTime() + 2000),
+    });
+    expect(sideQ.text).toContain("Ramesh");
+
+    // Now confirm the original draft — it should still be active and save!
+    const saved = await handleUtterance(store, "mem-murugan", "yes", {
+      confidence: 0.95,
+      engine: "text",
+      now: new Date(FIXED_NOW.getTime() + 4000),
+    });
+    expect(saved.card?.type).toBe("job_card");
+    if (saved.card?.type === "job_card") {
+      expect(saved.card.mode).toBe("saved");
+    }
+    expect((await store.listOrders("ws-tailoring")).length).toBe(beforeCount + 1);
+  });
+
+  it("handles follow-up worker reply after unknown worker on assign_work", async () => {
+    await store.updateMember("mem-murugan", "ws-tailoring", { language: "en" });
+    const orders = await store.listOrders("ws-tailoring");
+    const targetCode = orders[0].code;
+
+    const clarify = await handleUtterance(
+      store,
+      "mem-murugan",
+      `Assign ${targetCode} ironing to Zorgon`,
+      { confidence: 0.95, engine: "text", now: FIXED_NOW },
+    );
+    expect(clarify.card?.type).toBe("clarify");
+
+    const followUp = await handleUtterance(store, "mem-murugan", "Lakshmi", {
+      confidence: 0.95,
+      engine: "text",
+      now: new Date(FIXED_NOW.getTime() + 2000),
+    });
+    expect(followUp.card?.type).toBe("job_card");
+    if (followUp.card?.type === "job_card") {
+      expect(followUp.card.mode).toBe("draft");
+      expect(followUp.card.assignments[0].assigneeName).toBe("Lakshmi");
+    }
+  });
 });
