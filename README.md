@@ -1,62 +1,55 @@
 # Karigan — Voice-First Work Assistant for Artisans
 
-Karigan is a mobile-first, multilingual voice assistant prototype for Indian artisan workshops (Tailoring, Carpentry, Masonry, Painting, Decoration). Master artisans and workers can speak in **Tamil, Hindi, English, Kannada, Telugu, or Malayalam** (including code-mixed Tanglish/Hinglish) to create orders, assign tasks, check their next job, update progress, and hear daily/weekly summaries.
+Karigan is a mobile-first PWA and multilingual voice assistant for Indian artisan workshops (Tailoring, Carpentry, Masonry, Painting, Decoration). Master artisans and workers speak in **Tamil, Hindi, English, Kannada, Telugu, or Malayalam** (including code-mixed Tanglish/Hinglish) to create orders, assign tasks, check their next job, update progress, notify customers on WhatsApp, and hear daily/weekly summaries.
 
-Every write operation follows a strict **read-back → spoken confirmation → save** flow backed by deterministic SQLite queries — the AI never invents facts or mutates records without confirmation.
+Every voice write operation follows a strict **read-back → spoken confirmation → save** flow backed by deterministic database queries — the AI never invents facts or mutates records without confirmation.
 
-## Quick Start (No API Keys Required)
+## Quick Start
 
-```bash
-docker compose up --build
-```
-
-Open `http://localhost:3000` in Chrome or Edge.
-
-For local development without Docker:
+### 1. Local Development (Try Demo Sandbox Works Immediately)
 
 ```bash
 npm ci
 npm run dev
 ```
 
-## Engines & Optional API Keys
+Open `http://localhost:3000` and click **Try Demo (No Sign-Up)** to explore 5 seeded workshops in an isolated sandbox.
 
-Karigan works out of the box with **zero API keys**. Adding keys to `.env` (copy from `.env.example`) upgrades speech and NLU automatically:
+### 2. Docker Compose
 
-| Capability | No key (default) | With key |
-|---|---|---|
-| Speech-to-Text | Browser Web Speech API (`ta-IN`, `hi-IN`, `kn-IN`, `te-IN`, `ml-IN`, `en-IN`) | **Sarvam Saaras v4** (`SARVAM_API_KEY`, `mode: "codemix"`, auto-language, workshop keyterms) |
-| Understanding (NLU) | Built-in multilingual rule parser (code-mix, number words, measurements, relative dates, phonetic name matching) | **Gemini** structured JSON extraction (`GEMINI_API_KEY`, `GEMINI_MODEL`, silent fallback to rules) |
-| Text-to-Speech | Browser `speechSynthesis` | **Sarvam Bulbul** (`SARVAM_API_KEY`, `bulbul:v3` / `bulbul:v4-flash` MP3 playback) |
+```bash
+docker compose up --build
+```
 
-The header and Settings panel display a **"key not set"** badge whenever an optional key is not configured.
+Open `http://localhost:3005` in Chrome, Edge, or Safari.
 
-## Demo Script (Try Without a Mic)
+## Production Setup (Public Self-Serve Beta)
 
-1. Pick **Sri Murugan Tailors → Murugan (Leader) → Tamil** (or tap **Demo Journey** in the header).
-2. Say or play: `"New kurta for Kavitha, 38 chest, 42 length, ready by Thursday. Give cutting to Ramesh and stitching to Imran."`
-3. Karigan asks for the missing measurement unit → reply `"inches"`.
-4. Karigan renders a draft **Job Card** and reads it back → confirm with `"aamaa"` (or tap **Save**).
-5. Switch to **Ramesh (Worker)** and ask `"Enakku adutha velai enna?"`, then report `"cutting mudinjidhu"` and confirm.
-6. Switch back to **Murugan** and ask `"Give me the weekly summary"`.
+Copy `.env.example` to `.env` and configure:
 
-## Architecture
+1. **Supabase (Managed PostgreSQL + Phone OTP Auth)**:
+   - Run `supabase/migrations/0001_init.sql` in your Supabase project SQL Editor (or via `supabase db push`).
+   - Enable **Phone** auth provider in Supabase Auth (with your SMS/WhatsApp provider such as MSG91/Twilio).
+   - Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (`sb_publishable_...`), and `SUPABASE_SECRET_KEY` (`sb_secret_...`).
+2. **Sarvam AI (Speech-to-Text + Text-to-Speech)**:
+   - Set `SARVAM_API_KEY` (`saaras:v4` codemix STT + `bulbul:v3` TTS).
+   - On outage or once a workshop hits its daily quota (`KARIGAN_DAILY_AI_LIMIT`, default `150`), Karigan falls back seamlessly to browser speech.
+3. **Gemini (Structured Multilingual NLU)**:
+   - Set `GEMINI_API_KEY` and `GEMINI_MODEL` (`gemini-flash-latest`). Falls back automatically to the built-in multilingual rule parser on timeout/outage/quota.
 
-- **Frontend (`src/app/`, `src/components/`, `src/client/audio/`)**: Next.js 15 App Router, React 19, Tailwind CSS v4. Mobile-first 390px layout with Web Audio DSP (`85 Hz` HPF → `7.5 kHz` LPF → compressor), energy-based VAD with adaptive noise floor, 5-second heuristic primary-speaker profile gate, and hands-free conversation loop.
-- **Server (`src/server/`)**: SQLite (`better-sqlite3`, WAL mode) persisted to `/app/data/karigan.db`, auto-seeded with 5 workshops. Multilingual NLU (`ruleParser.ts`, `geminiParser.ts`, `dates.ts`, `phonetics.ts`), stateful dialogue manager (`dialogue.ts`), deterministic queries (`queries.ts`), and server-only Sarvam SDK wrapper (`sarvam.ts`).
+## Key MVP Capabilities
 
-## Known Limitations
+- **Self-Serve Onboarding & Worker Auto-Join**: Leaders sign in via Phone OTP and create their workshop; workers added by phone number in the Team drawer land directly in their workshop upon Phone OTP sign-in.
+- **Role-Based Access Control (RBAC)**: Enforced server-side — only leaders create orders, assign tasks, manage team/customers, mark deliveries, or view full workshop summaries; workers view assigned tasks and update progress.
+- **Full Touch CRUD + One-Tap WhatsApp Updates**: Create orders, toggle task status, mark delivered/cancelled, manage workers, and send localized `wa.me` WhatsApp status updates from the workshop's own number.
+- **Isolated Try Demo Sandbox**: Unauthenticated visitors can test all 5 trades without signing up or touching production Postgres data.
+- **PWA Ready**: Installable on Android/iOS phones with offline status banner and security headers.
 
-- **Microphone requires a secure context**: Browsers only expose `getUserMedia` on `https://` or `http://localhost`. Over plain HTTP on a remote IP, Karigan notifies you and switches to text input + **Demo Journey**.
-- **Web Speech API**: Without `SARVAM_API_KEY`, browser speech recognition requires Chrome/Edge and internet access; Firefox users get text input + Demo Journey.
-- **Heuristic voice separation**: The primary-speaker gate uses Web Audio DSP and a pitch/spectral-band fingerprint — it is a lightweight heuristic, not a neural source-separation model.
-
-## Scripts & Verification
+## Verification
 
 ```bash
 npm run lint
 npm run typecheck
 npm test
-node scripts/smoke-journey.mjs
-node scripts/check-persistence.mjs
+npm run build
 ```

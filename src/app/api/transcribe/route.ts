@@ -1,31 +1,66 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getDb } from "@/server/db/db";
-import { getWorkshopKeyterms } from "@/server/agent/queries";
-import { isSarvamEnabled, mapSarvamError, transcribeAudio } from "@/server/speech/sarvam";
+import { isActiveSession, resolveSession } from "@/server/auth/session";
+import { getTodayIso } from "@/server/nlu/dates";
+import { checkRateLimit, getClientIp } from "@/server/security/rateLimit";
+import {
+  isSarvamEnabled,
+  isSupportedAudioMime,
+  mapSarvamError,
+  MAX_AUDIO_UPLOAD_BYTES,
+  transcribeAudio,
+} from "@/server/speech/sarvam";
 import type { Lang } from "@/shared/types";
 
 export async function POST(req: NextRequest) {
   if (!isSarvamEnabled()) {
-    return NextResponse.json({ error: "SARVAM_API_KEY not set" }, { status: 503 });
+    return NextResponse.json({ error: "Cloud speech unavailable", fallbackToBrowser: true }, { status: 503 });
+  }
+
+  const session = await resolveSession(req);
+  if (!isActiveSession(session)) {
+    return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+  }
+
+  const rlKey = session.kind === "demo" ? `stt:demo:${getClientIp(req.headers)}` : `stt:${session.workshop.id}`;
+  const rl = checkRateLimit(rlKey, session.kind === "demo" ? 15 : 40, 60 * 1000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Rate limit reached — falling back to browser speech", fallbackToBrowser: true },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } },
+    );
+  }
+
+  const todayIso = getTodayIso(new Date(), session.workshop.timezone);
+  const usage = await session.store.getDailyUsage(session.workshop.id, todayIso);
+  if (usage.remaining <= 0) {
+    return NextResponse.json(
+      { error: "Daily cloud speech quota reached — using browser speech", fallbackToBrowser: true },
+      { status: 429 },
+    );
   }
 
   try {
     const form = await req.formData();
     const audio = form.get("audio");
     const lang = (form.get("lang")?.toString() || "auto") as Lang | "auto";
-    const workshopId = form.get("workshopId")?.toString() || "";
 
     if (!(audio instanceof Blob) || audio.size === 0) {
       return NextResponse.json({ error: "Missing or empty audio blob" }, { status: 400 });
     }
+    if (audio.size > MAX_AUDIO_UPLOAD_BYTES) {
+      return NextResponse.json({ error: "Audio clip exceeds 10 MB limit" }, { status: 413 });
+    }
+    if (audio.type && !isSupportedAudioMime(audio.type)) {
+      return NextResponse.json({ error: "Unsupported audio format" }, { status: 415 });
+    }
 
-    const db = getDb();
-    const keyterms = workshopId ? getWorkshopKeyterms(db, workshopId) : [];
+    const keyterms = await session.store.getWorkshopKeyterms(session.workshop.id);
     const result = await transcribeAudio(audio, lang, keyterms);
+    await session.store.incrementDailyUsage(session.workshop.id, todayIso, "stt");
     return NextResponse.json(result);
   } catch (err) {
     const mapped = mapSarvamError(err);
-    console.error(`[transcribe] ${mapped.status}: ${mapped.message}`);
+    console.error(JSON.stringify({ level: "error", component: "api.transcribe", status: mapped.status, message: mapped.message }));
     return NextResponse.json(
       { error: mapped.message, fallbackToBrowser: mapped.fallbackToBrowser },
       { status: mapped.status },

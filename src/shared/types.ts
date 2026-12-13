@@ -1,7 +1,7 @@
 export type Lang = "en" | "hi" | "ta" | "kn" | "te" | "ml";
 export type Trade = "tailoring" | "carpentry" | "masonry" | "painting" | "decoration";
 export type Role = "leader" | "worker";
-export type OrderStatus = "New" | "Assigned" | "In Progress" | "Completed" | "Delivered";
+export type OrderStatus = "New" | "Assigned" | "In Progress" | "Completed" | "Delivered" | "Cancelled";
 export type TaskStatus = "Pending" | "In Progress" | "Completed";
 export type MeasurementUnit = "in" | "cm" | "ft" | "m" | "mm";
 
@@ -12,13 +12,6 @@ export interface MeasurementItem {
   raw?: string;
 }
 
-export interface VoiceProfile {
-  medianF0: number;
-  spectralCentroid: number;
-  bandEnergies: number[];
-  enrolledAt: string;
-}
-
 export interface Workshop {
   id: string;
   name: string;
@@ -27,6 +20,7 @@ export interface Workshop {
   code_prefix: string;
   default_language: Lang;
   default_unit: MeasurementUnit;
+  timezone: string;
 }
 
 export interface Team {
@@ -40,11 +34,13 @@ export interface Member {
   id: string;
   workshop_id: string;
   team_id: string | null;
+  auth_user_id?: string | null;
+  phone: string | null;
   name: string;
   aliases: string[];
   role: Role;
   language: Lang;
-  voice_profile: VoiceProfile | null;
+  is_active: boolean;
 }
 
 export interface Customer {
@@ -77,6 +73,7 @@ export interface OrderRecord {
   workshop_id: string;
   customer_id: string;
   customer_name: string;
+  customer_phone: string | null;
   code: string;
   trade: Trade;
   product: string;
@@ -96,8 +93,10 @@ export interface JobCardData {
   type: "job_card";
   mode: "draft" | "saved";
   actionType?: "create_order" | "assign_work" | "update_progress" | "deliver";
+  orderId?: string;
   orderCode?: string;
   customerName: string;
+  customerPhone?: string | null;
   product: string;
   trade?: Trade;
   quantity: number;
@@ -174,6 +173,15 @@ export interface ChatMessage {
   confidence: number | null;
   stt_engine: string | null;
   created_at: string;
+}
+
+export interface UsageQuotaInfo {
+  date: string;
+  sttCalls: number;
+  ttsCalls: number;
+  nluCalls: number;
+  dailyAiLimit: number;
+  remaining: number;
 }
 
 export const LANG_LABELS: Record<Lang, { name: string; native: string; bcp47: string }> = {

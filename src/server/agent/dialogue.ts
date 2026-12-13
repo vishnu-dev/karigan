@@ -1,7 +1,5 @@
-import crypto from "node:crypto";
-import type Database from "better-sqlite3";
-import { recomputeOrderStatus } from "@/server/db/schema";
-import { formatReadableDate, resolveDateExpr } from "@/server/nlu/dates";
+import type { KariganStore, PendingActionRecord } from "@/server/db/store";
+import { addDaysIso, DEFAULT_TIMEZONE, formatReadableDate, getTodayIso, resolveDateExpr } from "@/server/nlu/dates";
 import { parseUtterance } from "@/server/nlu/geminiParser";
 import { matchEntity } from "@/server/nlu/phonetics";
 import { extractMeasurements } from "@/server/nlu/ruleParser";
@@ -19,21 +17,13 @@ import {
   type TaskStatus,
 } from "@/shared/types";
 import { getTemplates } from "./i18n/responses";
-import {
-  buildWorkshopContext,
-  getMember,
-  getMemberTasks,
-  getWorkshopSummary,
-  listOrders,
-  nextOrderCode,
-} from "./queries";
 
 export interface UtteranceMeta {
   confidence?: number;
   engine?: string;
-  speakerMatch?: boolean;
   snr?: number;
   now?: Date;
+  skipQuotaCheck?: boolean;
 }
 
 export interface DialogueResult {
@@ -43,16 +33,7 @@ export interface DialogueResult {
   nluEngine: "gemini" | "rules" | "gate";
   userMessageId: string;
   assistantMessageId: string;
-}
-
-interface PendingRow {
-  member_id: string;
-  workshop_id: string;
-  action_type: string;
-  payload: string;
-  summary_text: string;
-  card: string | null;
-  expires_at: string;
+  quotaExceeded?: boolean;
 }
 
 interface CreateOrderDraft {
@@ -107,86 +88,6 @@ interface ClarifyOrderChoiceDraft {
   candidates: Array<{ orderId: string; code: string; customerName: string; product: string }>;
 }
 
-function saveMessage(
-  db: Database.Database,
-  workshopId: string,
-  memberId: string,
-  role: "user" | "assistant",
-  text: string,
-  card: MessageCard | null,
-  lang: Lang,
-  confidence: number | null,
-  sttEngine: string | null,
-  now: Date,
-): string {
-  const id = `msg-${crypto.randomUUID().slice(0, 12)}`;
-  db.prepare(
-    `INSERT INTO messages (id, workshop_id, member_id, role, text, card, language, confidence, stt_engine, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(
-    id,
-    workshopId,
-    memberId,
-    role,
-    text,
-    card ? JSON.stringify(card) : null,
-    lang,
-    confidence,
-    sttEngine,
-    now.toISOString(),
-  );
-  return id;
-}
-
-function setPendingAction(
-  db: Database.Database,
-  memberId: string,
-  workshopId: string,
-  actionType: string,
-  payload: unknown,
-  summaryText: string,
-  card: MessageCard | null,
-  now: Date,
-): void {
-  const expiresAt = new Date(now.getTime() + 15 * 60 * 1000).toISOString();
-  db.prepare(
-    `INSERT INTO pending_actions (member_id, workshop_id, action_type, payload, summary_text, card, expires_at, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(member_id) DO UPDATE SET
-       action_type = excluded.action_type,
-       payload = excluded.payload,
-       summary_text = excluded.summary_text,
-       card = excluded.card,
-       expires_at = excluded.expires_at,
-       created_at = excluded.created_at`,
-  ).run(
-    memberId,
-    workshopId,
-    actionType,
-    JSON.stringify(payload),
-    summaryText,
-    card ? JSON.stringify(card) : null,
-    expiresAt,
-    now.toISOString(),
-  );
-}
-
-function clearPendingAction(db: Database.Database, memberId: string): void {
-  db.prepare("DELETE FROM pending_actions WHERE member_id = ?").run(memberId);
-}
-
-function getPendingAction(db: Database.Database, memberId: string, now: Date): PendingRow | null {
-  const row = db
-    .prepare("SELECT * FROM pending_actions WHERE member_id = ?")
-    .get(memberId) as PendingRow | undefined;
-  if (!row) return null;
-  if (row.expires_at < now.toISOString()) {
-    clearPendingAction(db, memberId);
-    return null;
-  }
-  return row;
-}
-
 function resolveWorkerOrTeam(
   raw: string,
   ctx: WorkshopContext,
@@ -205,8 +106,14 @@ function resolveWorkerOrTeam(
   return { name: raw, memberId: null, teamId: null, certain: false };
 }
 
-function findMatchingOrders(db: Database.Database, workshopId: string, ref: OrderRef): OrderRecord[] {
-  const openOrders = listOrders(db, workshopId).filter((o) => o.status !== "Delivered");
+async function findMatchingOrders(
+  store: KariganStore,
+  workshopId: string,
+  ref: OrderRef,
+): Promise<OrderRecord[]> {
+  const openOrders = (await store.listOrders(workshopId)).filter(
+    (o) => o.status !== "Delivered" && o.status !== "Cancelled",
+  );
   if (ref.code) {
     const exact = openOrders.filter((o) => o.code.toLowerCase() === ref.code!.toLowerCase());
     if (exact.length > 0) return exact;
@@ -248,103 +155,16 @@ function buildCreateOrderReadback(draft: CreateOrderDraft): string {
     const aStr = draft.assignments.map((a) => `${a.stage} to ${a.assigneeName ?? a.assigneeRaw}`).join(" and ");
     parts.push(`assigning ${aStr}`);
   }
-  return parts.join(", ") + ".";
+  return parts.join("; ") + ".";
 }
 
-function validateAndPromptCreateOrder(
-  db: Database.Database,
-  member: Member,
-  ctx: WorkshopContext,
-  draft: CreateOrderDraft,
-  now: Date,
-): { text: string; card: MessageCard } {
-  const t = getTemplates(member.language);
-
-  // 1. Check bare measurement numbers without units
-  const missingUnit = draft.measurements.filter((m) => !m.unit);
-  if (missingUnit.length > 0) {
-    draft.awaitingField = "unit";
-    const valStr = missingUnit.map((m) => `${m.value} ${m.name}`).join(", ");
-    const card: ClarifyCardData = {
-      type: "clarify",
-      question: t.askUnit(valStr),
-      options: [
-        { label: "Inches (in)", utterance: "inches" },
-        { label: "Centimetres (cm)", utterance: "cm" },
-        { label: "Feet (ft)", utterance: "feet" },
-      ],
-    };
-    setPendingAction(db, member.id, member.workshop_id, "clarify_create_order", draft, card.question, card, now);
-    return { text: card.question, card };
-  }
-
-  // 2. Check unknown worker names
-  const badWorkerIdx = draft.assignments.findIndex((a) => !a.certain || (!a.assigneeMemberId && !a.assigneeTeamId));
-  if (badWorkerIdx !== -1) {
-    draft.awaitingField = "worker";
-    draft.unknownWorkerIndex = badWorkerIdx;
-    const bad = draft.assignments[badWorkerIdx];
-    const roster = [
-      ...ctx.members.filter((m) => m.role === "worker").map((m) => m.name),
-      ...ctx.teams.map((tm) => tm.name),
-    ];
-    const card: ClarifyCardData = {
-      type: "clarify",
-      question: t.askUnknownWorker(bad.assigneeRaw, roster.join(", ")),
-      options: roster.map((name) => ({ label: name, utterance: name })),
-    };
-    setPendingAction(db, member.id, member.workshop_id, "clarify_create_order", draft, card.question, card, now);
-    return { text: card.question, card };
-  }
-
-  // 3. Required fields: customer, product, dueDate
-  if (!draft.customer) {
-    draft.awaitingField = "customer";
-    const card: ClarifyCardData = {
-      type: "clarify",
-      question: t.askMissingField("customer name"),
-      options: ctx.customers.slice(0, 4).map((c) => ({ label: c.name, utterance: c.name })),
-    };
-    setPendingAction(db, member.id, member.workshop_id, "clarify_create_order", draft, card.question, card, now);
-    return { text: card.question, card };
-  }
-
-  if (!draft.product) {
-    draft.awaitingField = "product";
-    const card: ClarifyCardData = {
-      type: "clarify",
-      question: t.askMissingField("item or product"),
-      options: [],
-    };
-    setPendingAction(db, member.id, member.workshop_id, "clarify_create_order", draft, card.question, card, now);
-    return { text: card.question, card };
-  }
-
-  if (!draft.dueDate) {
-    draft.awaitingField = "due";
-    const card: ClarifyCardData = {
-      type: "clarify",
-      question: t.askMissingField("delivery date"),
-      options: [
-        { label: "Tomorrow", utterance: "tomorrow" },
-        { label: "Friday", utterance: "Friday" },
-        { label: "Next week", utterance: "in 5 days" },
-      ],
-    };
-    setPendingAction(db, member.id, member.workshop_id, "clarify_create_order", draft, card.question, card, now);
-    return { text: card.question, card };
-  }
-
-  // All valid -> awaiting confirm
-  draft.awaitingField = undefined;
-  const summary = buildCreateOrderReadback(draft);
-  const jobCard: JobCardData = {
+function buildDraftJobCard(draft: CreateOrderDraft): JobCardData {
+  return {
     type: "job_card",
     mode: "draft",
     actionType: "create_order",
-    customerName: draft.customer,
-    product: draft.product,
-    trade: ctx.trade,
+    customerName: draft.customer ?? "Customer",
+    product: draft.product ?? "Order",
     quantity: draft.quantity,
     materials: draft.materials,
     specs: draft.specs,
@@ -358,189 +178,245 @@ function validateAndPromptCreateOrder(
       dueDate: draft.dueDate,
     })),
   };
-  const promptText = t.confirmPrompt(summary);
-  setPendingAction(db, member.id, member.workshop_id, "create_order", draft, summary, jobCard, now);
-  return { text: promptText, card: jobCard };
 }
 
-function executePendingAction(
-  db: Database.Database,
+async function validateAndPromptCreateOrder(
+  store: KariganStore,
   member: Member,
-  pending: PendingRow,
+  ctx: WorkshopContext,
+  draft: CreateOrderDraft,
   now: Date,
-): { text: string; card: MessageCard | null } {
+): Promise<{ text: string; card: MessageCard | null }> {
   const t = getTemplates(member.language);
-  const isoNow = now.toISOString();
+
+  const missingUnit = draft.measurements.filter((m) => !m.unit);
+  if (missingUnit.length > 0) {
+    const vals = missingUnit.map((m) => `${m.value} ${m.name}`).join(" and ");
+    draft.awaitingField = "unit";
+    const card: ClarifyCardData = {
+      type: "clarify",
+      question: t.askUnit(vals),
+      options: [
+        { label: "Inches (in)", utterance: "inches" },
+        { label: "Centimetres (cm)", utterance: "cm" },
+        { label: "Feet (ft)", utterance: "feet" },
+      ],
+    };
+    await store.setPendingAction({
+      memberId: member.id,
+      workshopId: member.workshop_id,
+      actionType: "clarify_create_order",
+      payload: draft,
+      summaryText: card.question,
+      card,
+      now,
+    });
+    return { text: card.question, card };
+  }
+
+  const badWorkerIdx = draft.assignments.findIndex((a) => !a.certain);
+  if (badWorkerIdx >= 0) {
+    const bad = draft.assignments[badWorkerIdx];
+    const rosterNames = [
+      ...ctx.members.filter((m) => m.role === "worker").map((m) => m.name),
+      ...ctx.teams.map((tm) => tm.name),
+    ];
+    draft.awaitingField = "worker";
+    draft.unknownWorkerIndex = badWorkerIdx;
+    const card: ClarifyCardData = {
+      type: "clarify",
+      question: t.askUnknownWorker(bad.assigneeRaw, rosterNames.join(", ")),
+      options: rosterNames.map((name) => ({ label: name, utterance: name })),
+    };
+    await store.setPendingAction({
+      memberId: member.id,
+      workshopId: member.workshop_id,
+      actionType: "clarify_create_order",
+      payload: draft,
+      summaryText: card.question,
+      card,
+      now,
+    });
+    return { text: card.question, card };
+  }
+
+  if (!draft.customer) {
+    draft.awaitingField = "customer";
+    const q = t.askMissingField("customer name");
+    await store.setPendingAction({
+      memberId: member.id,
+      workshopId: member.workshop_id,
+      actionType: "clarify_create_order",
+      payload: draft,
+      summaryText: q,
+      card: null,
+      now,
+    });
+    return { text: q, card: null };
+  }
+
+  if (!draft.product) {
+    draft.awaitingField = "product";
+    const q = t.askMissingField("item or product");
+    await store.setPendingAction({
+      memberId: member.id,
+      workshopId: member.workshop_id,
+      actionType: "clarify_create_order",
+      payload: draft,
+      summaryText: q,
+      card: null,
+      now,
+    });
+    return { text: q, card: null };
+  }
+
+  draft.awaitingField = undefined;
+  const summary = buildCreateOrderReadback(draft);
+  const card = buildDraftJobCard(draft);
+  await store.setPendingAction({
+    memberId: member.id,
+    workshopId: member.workshop_id,
+    actionType: "create_order",
+    payload: draft,
+    summaryText: summary,
+    card,
+    now,
+  });
+  return { text: t.confirmPrompt(summary), card };
+}
+
+async function executePendingAction(
+  store: KariganStore,
+  member: Member,
+  pending: PendingActionRecord,
+  now: Date,
+): Promise<{ text: string; card: MessageCard | null }> {
+  const t = getTemplates(member.language);
 
   if (pending.action_type === "create_order") {
-    const draft = JSON.parse(pending.payload) as CreateOrderDraft;
-    let customerId: string;
-    const existingCust = db
-      .prepare("SELECT id FROM customers WHERE workshop_id = ? AND LOWER(name) = LOWER(?)")
-      .get(member.workshop_id, draft.customer ?? "Walk-in") as { id: string } | undefined;
-
-    if (existingCust) {
-      customerId = existingCust.id;
-    } else {
-      customerId = `cust-${crypto.randomUUID().slice(0, 8)}`;
-      db.prepare(
-        "INSERT INTO customers (id, workshop_id, name, aliases, phone, created_at) VALUES (?, ?, ?, ?, NULL, ?)",
-      ).run(customerId, member.workshop_id, draft.customer ?? "Walk-in", JSON.stringify([draft.customer ?? "Walk-in"]), isoNow);
-    }
-
-    const orderId = `ord-${crypto.randomUUID().slice(0, 8)}`;
-    const code = nextOrderCode(db, member.workshop_id);
-    const ws = db.prepare("SELECT trade FROM workshops WHERE id = ?").get(member.workshop_id) as { trade: string };
-
-    const tx = db.transaction(() => {
-      db.prepare(
-        `INSERT INTO orders (id, workshop_id, customer_id, code, trade, product, specs, measurements, materials, quantity, due_date, status, priority, created_by, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'New', 'normal', ?, ?, ?)`,
-      ).run(
-        orderId,
-        member.workshop_id,
-        customerId,
-        code,
-        ws.trade,
-        draft.product ?? "custom order",
-        JSON.stringify(draft.specs ?? {}),
-        JSON.stringify(draft.measurements ?? []),
-        draft.materials ?? null,
-        draft.quantity ?? 1,
-        draft.dueDate ?? null,
-        member.id,
-        isoNow,
-        isoNow,
-      );
-
-      for (const a of draft.assignments) {
-        db.prepare(
-          `INSERT INTO tasks (id, order_id, stage, assignee_member_id, assignee_team_id, due_date, status, notes, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, 'Pending', NULL, ?, ?)`,
-        ).run(
-          `tsk-${crypto.randomUUID().slice(0, 8)}`,
-          orderId,
-          a.stage,
-          a.assigneeMemberId ?? null,
-          a.assigneeTeamId ?? null,
-          draft.dueDate ?? null,
-          isoNow,
-          isoNow,
-        );
-      }
-
-      recomputeOrderStatus(db, orderId);
-
-      db.prepare(
-        "INSERT INTO events (id, workshop_id, order_id, member_id, event_type, payload, created_at) VALUES (?, ?, ?, ?, 'order_created', ?, ?)",
-      ).run(`evt-${crypto.randomUUID().slice(0, 8)}`, member.workshop_id, orderId, member.id, JSON.stringify({ code }), isoNow);
-    });
-    tx();
-    clearPendingAction(db, member.id);
-
-    const status = recomputeOrderStatus(db, orderId);
-    const savedCard: JobCardData = {
-      type: "job_card",
-      mode: "saved",
-      actionType: "create_order",
-      orderCode: code,
-      customerName: draft.customer ?? "Walk-in",
-      product: draft.product ?? "custom order",
+    const draft = pending.payload as CreateOrderDraft;
+    const ws = await store.getWorkshop(member.workshop_id);
+    const created = await store.createOrderWithTasks({
+      workshopId: member.workshop_id,
+      customerName: draft.customer ?? "Walk-in Customer",
+      product: draft.product ?? "Order",
+      trade: ws?.trade ?? "tailoring",
       quantity: draft.quantity,
       materials: draft.materials,
       specs: draft.specs,
       measurements: draft.measurements,
       dueDate: draft.dueDate,
-      status,
-      assignments: draft.assignments.map((a) => ({
+      createdByMemberId: member.id,
+      tasks: draft.assignments.map((a) => ({
         stage: a.stage,
-        assigneeName: a.assigneeName ?? a.assigneeRaw,
-        status: "Pending",
-        dueDate: draft.dueDate,
+        assigneeMemberId: a.assigneeMemberId ?? null,
+        assigneeTeamId: a.assigneeTeamId ?? null,
+        dueDate: draft.dueDate ?? null,
+      })),
+      now,
+    });
+
+    await store.clearPendingAction(member.id);
+
+    const savedCard: JobCardData = {
+      type: "job_card",
+      mode: "saved",
+      actionType: "create_order",
+      orderId: created.id,
+      orderCode: created.code,
+      customerName: created.customer_name,
+      customerPhone: created.customer_phone,
+      product: created.product,
+      quantity: created.quantity,
+      materials: created.materials,
+      specs: created.specs,
+      measurements: created.measurements,
+      dueDate: created.due_date,
+      status: created.status,
+      assignments: created.tasks.map((tk) => ({
+        stage: tk.stage,
+        assigneeName: tk.assignee_name ?? "Unassigned",
+        status: tk.status,
+        dueDate: tk.due_date,
       })),
     };
-    return { text: t.savedOrder(code, draft.customer ?? "Walk-in", draft.product ?? "order"), card: savedCard };
+    return {
+      text: t.savedOrder(created.code, created.customer_name, created.product),
+      card: savedCard,
+    };
   }
 
   if (pending.action_type === "assign_work") {
-    const draft = JSON.parse(pending.payload) as AssignWorkDraft;
-    const existingTask = db
-      .prepare("SELECT id FROM tasks WHERE order_id = ? AND LOWER(stage) = LOWER(?)")
-      .get(draft.orderId, draft.stage) as { id: string } | undefined;
+    const draft = pending.payload as AssignWorkDraft;
+    const updated = await store.upsertOrderTask({
+      workshopId: member.workshop_id,
+      orderId: draft.orderId,
+      stage: draft.stage,
+      assigneeMemberId: draft.assigneeMemberId,
+      assigneeTeamId: draft.assigneeTeamId,
+      dueDate: draft.dueDate,
+      actorMemberId: member.id,
+      now,
+    });
+    await store.clearPendingAction(member.id);
 
-    if (existingTask) {
-      db.prepare(
-        "UPDATE tasks SET assignee_member_id = ?, assignee_team_id = ?, due_date = COALESCE(?, due_date), updated_at = ? WHERE id = ?",
-      ).run(draft.assigneeMemberId, draft.assigneeTeamId, draft.dueDate, isoNow, existingTask.id);
-    } else {
-      db.prepare(
-        `INSERT INTO tasks (id, order_id, stage, assignee_member_id, assignee_team_id, due_date, status, notes, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, 'Pending', NULL, ?, ?)`,
-      ).run(
-        `tsk-${crypto.randomUUID().slice(0, 8)}`,
-        draft.orderId,
-        draft.stage,
-        draft.assigneeMemberId,
-        draft.assigneeTeamId,
-        draft.dueDate,
-        isoNow,
-        isoNow,
-      );
-    }
-    const status = recomputeOrderStatus(db, draft.orderId);
-    clearPendingAction(db, member.id);
     const savedCard: JobCardData = {
       type: "job_card",
       mode: "saved",
       actionType: "assign_work",
+      orderId: updated?.id ?? draft.orderId,
       orderCode: draft.orderCode,
       customerName: draft.customerName,
+      customerPhone: updated?.customer_phone ?? null,
       product: draft.product,
-      quantity: 1,
-      measurements: [],
-      dueDate: draft.dueDate,
-      status,
-      assignments: [{ stage: draft.stage, assigneeName: draft.assigneeName, status: "Pending", dueDate: draft.dueDate }],
+      quantity: updated?.quantity ?? 1,
+      measurements: updated?.measurements ?? [],
+      dueDate: updated?.due_date ?? draft.dueDate,
+      status: updated?.status ?? "Assigned",
+      assignments: (updated?.tasks ?? []).map((tk) => ({
+        stage: tk.stage,
+        assigneeName: tk.assignee_name ?? "Unassigned",
+        status: tk.status,
+        dueDate: tk.due_date,
+      })),
     };
     return {
-      text: t.savedUpdate(`${draft.orderCode} ${draft.stage} assigned to ${draft.assigneeName}`),
+      text: t.savedUpdate(`${draft.stage} on ${draft.orderCode} assigned to ${draft.assigneeName}`),
       card: savedCard,
     };
   }
 
   if (pending.action_type === "update_progress") {
-    const draft = JSON.parse(pending.payload) as UpdateProgressDraft;
+    const draft = pending.payload as UpdateProgressDraft;
+    let latest: OrderRecord | null = null;
     const updatedNames: string[] = [];
     for (const u of draft.updates) {
-      if (u.stage) {
-        const res = db
-          .prepare("UPDATE tasks SET status = ?, updated_at = ? WHERE order_id = ? AND LOWER(stage) = LOWER(?)")
-          .run(u.status, isoNow, draft.orderId, u.stage);
-        if (res.changes > 0) updatedNames.push(`${u.stage} → ${u.status}`);
-      } else {
-        const res = db
-          .prepare(
-            "UPDATE tasks SET status = ?, updated_at = ? WHERE order_id = ? AND (assignee_member_id = ? OR status != 'Completed')",
-          )
-          .run(u.status, isoNow, draft.orderId, member.id);
-        if (res.changes > 0) updatedNames.push(`tasks → ${u.status}`);
-      }
+      latest = await store.updateTaskStatus({
+        workshopId: member.workshop_id,
+        orderId: draft.orderId,
+        stage: u.stage,
+        status: u.status,
+        actorMemberId: member.id,
+        now,
+      });
+      updatedNames.push(`${u.stage ?? "task"} → ${u.status}`);
     }
-    const status = recomputeOrderStatus(db, draft.orderId);
-    clearPendingAction(db, member.id);
-    const order = listOrders(db, member.workshop_id).find((o) => o.id === draft.orderId);
+    await store.clearPendingAction(member.id);
+
     const savedCard: JobCardData = {
       type: "job_card",
       mode: "saved",
       actionType: "update_progress",
+      orderId: latest?.id ?? draft.orderId,
       orderCode: draft.orderCode,
       customerName: draft.customerName,
+      customerPhone: latest?.customer_phone ?? null,
       product: draft.product,
-      quantity: order?.quantity ?? 1,
-      measurements: order?.measurements ?? [],
-      dueDate: order?.due_date ?? null,
-      status,
-      assignments: (order?.tasks ?? []).map((tk) => ({
+      quantity: latest?.quantity ?? 1,
+      measurements: latest?.measurements ?? [],
+      dueDate: latest?.due_date ?? null,
+      status: latest?.status ?? "In Progress",
+      assignments: (latest?.tasks ?? []).map((tk) => ({
         stage: tk.stage,
         assigneeName: tk.assignee_name ?? "Unassigned",
         status: tk.status,
@@ -551,37 +427,38 @@ function executePendingAction(
   }
 
   if (pending.action_type === "deliver") {
-    const draft = JSON.parse(pending.payload) as DeliverDraft;
-    db.prepare("UPDATE orders SET status = 'Delivered', updated_at = ? WHERE id = ?").run(isoNow, draft.orderId);
-    db.prepare("UPDATE tasks SET status = 'Completed', updated_at = ? WHERE order_id = ?").run(isoNow, draft.orderId);
-    clearPendingAction(db, member.id);
+    const draft = pending.payload as DeliverDraft;
+    const delivered = await store.deliverOrder(member.workshop_id, draft.orderId, member.id, now);
+    await store.clearPendingAction(member.id);
     const savedCard: JobCardData = {
       type: "job_card",
       mode: "saved",
       actionType: "deliver",
+      orderId: delivered?.id ?? draft.orderId,
       orderCode: draft.orderCode,
       customerName: draft.customerName,
+      customerPhone: delivered?.customer_phone ?? null,
       product: draft.product,
-      quantity: 1,
-      measurements: [],
+      quantity: delivered?.quantity ?? 1,
+      measurements: delivered?.measurements ?? [],
       status: "Delivered",
       assignments: [],
     };
     return { text: t.savedUpdate(`${draft.orderCode} marked Delivered`), card: savedCard };
   }
 
-  clearPendingAction(db, member.id);
+  await store.clearPendingAction(member.id);
   return { text: t.cancelled, card: null };
 }
 
-function prepareOrderAction(
-  db: Database.Database,
+async function prepareOrderAction(
+  store: KariganStore,
   member: Member,
   ctx: WorkshopContext,
   intent: Extract<Intent, { kind: "assign_work" | "update_progress" | "deliver" }>,
   order: OrderRecord,
   now: Date,
-): { text: string; card: MessageCard } {
+): Promise<{ text: string; card: MessageCard }> {
   const t = getTemplates(member.language);
 
   if (intent.kind === "assign_work") {
@@ -617,8 +494,10 @@ function prepareOrderAction(
       type: "job_card",
       mode: "draft",
       actionType: "assign_work",
+      orderId: order.id,
       orderCode: order.code,
       customerName: order.customer_name,
+      customerPhone: order.customer_phone,
       product: order.product,
       quantity: order.quantity,
       measurements: order.measurements,
@@ -626,7 +505,15 @@ function prepareOrderAction(
       status: order.status,
       assignments: [{ stage: draft.stage, assigneeName: draft.assigneeName, status: "Pending", dueDate: draft.dueDate }],
     };
-    setPendingAction(db, member.id, member.workshop_id, "assign_work", draft, summary, card, now);
+    await store.setPendingAction({
+      memberId: member.id,
+      workshopId: member.workshop_id,
+      actionType: "assign_work",
+      payload: draft,
+      summaryText: summary,
+      card,
+      now,
+    });
     return { text: t.confirmPrompt(summary), card };
   }
 
@@ -644,8 +531,10 @@ function prepareOrderAction(
       type: "job_card",
       mode: "draft",
       actionType: "update_progress",
+      orderId: order.id,
       orderCode: order.code,
       customerName: order.customer_name,
+      customerPhone: order.customer_phone,
       product: order.product,
       quantity: order.quantity,
       measurements: order.measurements,
@@ -661,11 +550,18 @@ function prepareOrderAction(
         };
       }),
     };
-    setPendingAction(db, member.id, member.workshop_id, "update_progress", draft, summary, card, now);
+    await store.setPendingAction({
+      memberId: member.id,
+      workshopId: member.workshop_id,
+      actionType: "update_progress",
+      payload: draft,
+      summaryText: summary,
+      card,
+      now,
+    });
     return { text: t.confirmPrompt(summary), card };
   }
 
-  // deliver
   const draft: DeliverDraft = {
     orderId: order.id,
     orderCode: order.code,
@@ -677,8 +573,10 @@ function prepareOrderAction(
     type: "job_card",
     mode: "draft",
     actionType: "deliver",
+    orderId: order.id,
     orderCode: order.code,
     customerName: order.customer_name,
+    customerPhone: order.customer_phone,
     product: order.product,
     quantity: order.quantity,
     measurements: order.measurements,
@@ -691,79 +589,110 @@ function prepareOrderAction(
       dueDate: tk.due_date,
     })),
   };
-  setPendingAction(db, member.id, member.workshop_id, "deliver", draft, summary, card, now);
+  await store.setPendingAction({
+    memberId: member.id,
+    workshopId: member.workshop_id,
+    actionType: "deliver",
+    payload: draft,
+    summaryText: summary,
+    card,
+    now,
+  });
   return { text: t.confirmPrompt(summary), card };
 }
 
 export async function handleUtterance(
-  db: Database.Database,
+  store: KariganStore,
   memberId: string,
   text: string,
   meta: UtteranceMeta = {},
 ): Promise<DialogueResult> {
   const now = meta.now ?? new Date();
-  const member = getMember(db, memberId);
+  const member = await store.getMember(memberId);
   if (!member) throw new Error(`Member not found: ${memberId}`);
 
-  const t = getTemplates(member.language);
-  const userMessageId = saveMessage(
-    db,
-    member.workshop_id,
-    member.id,
-    "user",
-    text,
-    null,
-    member.language,
-    meta.confidence ?? null,
-    meta.engine ?? "text",
-    now,
-  );
+  const workshop = await store.getWorkshop(member.workshop_id);
+  const timeZone = workshop?.timezone ?? DEFAULT_TIMEZONE;
+  const todayIso = getTodayIso(now, timeZone);
 
-  const reply = (
+  const t = getTemplates(member.language);
+  const userMsg = await store.saveMessage({
+    workshopId: member.workshop_id,
+    memberId: member.id,
+    role: "user",
+    text,
+    card: null,
+    language: member.language,
+    confidence: meta.confidence ?? null,
+    sttEngine: meta.engine ?? "text",
+    now,
+  });
+
+  const reply = async (
     replyText: string,
     card: MessageCard | null,
     nluEngine: "gemini" | "rules" | "gate",
     lang: Lang = member.language,
-  ): DialogueResult => {
-    const assistantMessageId = saveMessage(
-      db,
-      member.workshop_id,
-      member.id,
-      "assistant",
-      replyText,
+    quotaExceeded = false,
+  ): Promise<DialogueResult> => {
+    const assistantMsg = await store.saveMessage({
+      workshopId: member.workshop_id,
+      memberId: member.id,
+      role: "assistant",
+      text: replyText,
       card,
-      lang,
-      null,
-      null,
+      language: lang,
+      confidence: null,
+      sttEngine: null,
       now,
-    );
-    return { text: replyText, language: lang, card, nluEngine, userMessageId, assistantMessageId };
+    });
+    return {
+      text: replyText,
+      language: lang,
+      card,
+      nluEngine,
+      userMessageId: userMsg.id,
+      assistantMessageId: assistantMsg.id,
+      quotaExceeded,
+    };
   };
 
-  // 1. Confidence / SNR / Primary-speaker gate
-  if (meta.speakerMatch === false) {
-    return reply(t.speakerMismatch(member.name), null, "gate");
-  }
+  // 1. Confidence / SNR gate
   if ((meta.confidence !== undefined && meta.confidence < 0.55) || (meta.snr !== undefined && meta.snr < 3)) {
     return reply(t.lowConfidence, null, "gate");
   }
 
-  const ctx = buildWorkshopContext(db, member.workshop_id, member.language);
-  const pending = getPendingAction(db, member.id, now);
+  // Per-workshop daily AI quota check (gracefully falls back to rules if exceeded)
+  let quotaExceeded = false;
+  if (!meta.skipQuotaCheck) {
+    const usage = await store.getDailyUsage(member.workshop_id, todayIso);
+    if (usage.remaining <= 0) {
+      quotaExceeded = true;
+    }
+  }
+
+  const ctx = await store.buildWorkshopContext(member.workshop_id, member.language);
+  const pending = await store.getPendingAction(member.id, now);
   const { intent, engine } = await parseUtterance(text, ctx, {
     now,
     pendingSummary: pending?.summary_text ?? null,
+    skipGemini: quotaExceeded,
+    timeZone,
   });
+
+  if (engine === "gemini" && !meta.skipQuotaCheck) {
+    await store.incrementDailyUsage(member.workshop_id, todayIso, "nlu");
+  }
 
   // 2. Handle pending action (confirm / deny / correction / clarification answer)
   if (pending) {
     if (intent.kind === "deny") {
-      clearPendingAction(db, member.id);
-      return reply(t.cancelled, null, engine);
+      await store.clearPendingAction(member.id);
+      return reply(t.cancelled, null, engine, member.language, quotaExceeded);
     }
 
     if (pending.action_type === "clarify_create_order") {
-      const draft = JSON.parse(pending.payload) as CreateOrderDraft;
+      const draft = pending.payload as CreateOrderDraft;
       if (draft.awaitingField === "unit") {
         const unitMatch = text.match(/\b(in|inch|inches|cm|centimet(?:er|re)s?|ft|foot|feet|m|met(?:er|re)s?|mm)\b/i);
         const unitMap: Record<string, MeasurementUnit> = {
@@ -776,8 +705,8 @@ export async function handleUtterance(
         const unit = unitMatch ? unitMap[unitMatch[1].toLowerCase()] : undefined;
         if (unit) {
           draft.measurements = draft.measurements.map((m) => ({ ...m, unit: m.unit ?? unit }));
-          const next = validateAndPromptCreateOrder(db, member, ctx, draft, now);
-          return reply(next.text, next.card, engine);
+          const next = await validateAndPromptCreateOrder(store, member, ctx, draft, now);
+          return reply(next.text, next.card, engine, member.language, quotaExceeded);
         }
       } else if (draft.awaitingField === "worker" && draft.unknownWorkerIndex !== undefined) {
         const resolved = resolveWorkerOrTeam(text.trim(), ctx);
@@ -789,29 +718,29 @@ export async function handleUtterance(
             assigneeTeamId: resolved.teamId,
             certain: true,
           };
-          const next = validateAndPromptCreateOrder(db, member, ctx, draft, now);
-          return reply(next.text, next.card, engine);
+          const next = await validateAndPromptCreateOrder(store, member, ctx, draft, now);
+          return reply(next.text, next.card, engine, member.language, quotaExceeded);
         }
       } else if (draft.awaitingField === "customer") {
         draft.customer = text.trim();
-        const next = validateAndPromptCreateOrder(db, member, ctx, draft, now);
-        return reply(next.text, next.card, engine);
+        const next = await validateAndPromptCreateOrder(store, member, ctx, draft, now);
+        return reply(next.text, next.card, engine, member.language, quotaExceeded);
       } else if (draft.awaitingField === "product") {
         draft.product = text.trim();
-        const next = validateAndPromptCreateOrder(db, member, ctx, draft, now);
-        return reply(next.text, next.card, engine);
+        const next = await validateAndPromptCreateOrder(store, member, ctx, draft, now);
+        return reply(next.text, next.card, engine, member.language, quotaExceeded);
       } else if (draft.awaitingField === "due") {
-        const d = resolveDateExpr(text, now);
+        const d = resolveDateExpr(text, now, timeZone);
         if (d) {
           draft.dueDate = d.isoDate;
-          const next = validateAndPromptCreateOrder(db, member, ctx, draft, now);
-          return reply(next.text, next.card, engine);
+          const next = await validateAndPromptCreateOrder(store, member, ctx, draft, now);
+          return reply(next.text, next.card, engine, member.language, quotaExceeded);
         }
       }
     }
 
     if (pending.action_type === "clarify_order_choice") {
-      const choiceDraft = JSON.parse(pending.payload) as ClarifyOrderChoiceDraft;
+      const choiceDraft = pending.payload as ClarifyOrderChoiceDraft;
       let picked = choiceDraft.candidates.find(
         (c) =>
           text.toLowerCase().includes(c.code.toLowerCase()) ||
@@ -820,27 +749,27 @@ export async function handleUtterance(
       if (!picked && /\b(first|1|1st|one)\b/i.test(text)) picked = choiceDraft.candidates[0];
       if (!picked && /\b(second|2|2nd|two)\b/i.test(text)) picked = choiceDraft.candidates[1];
       if (picked) {
-        clearPendingAction(db, member.id);
-        const fullOrder = listOrders(db, member.workshop_id).find((o) => o.id === picked!.orderId);
+        await store.clearPendingAction(member.id);
+        const fullOrder = await store.getOrderById(member.workshop_id, picked.orderId);
         if (
           fullOrder &&
           (choiceDraft.originalIntent.kind === "assign_work" ||
             choiceDraft.originalIntent.kind === "update_progress" ||
             choiceDraft.originalIntent.kind === "deliver")
         ) {
-          const next = prepareOrderAction(db, member, ctx, choiceDraft.originalIntent, fullOrder, now);
-          return reply(next.text, next.card, engine);
+          const next = await prepareOrderAction(store, member, ctx, choiceDraft.originalIntent, fullOrder, now);
+          return reply(next.text, next.card, engine, member.language, quotaExceeded);
         }
       }
     }
 
     if (intent.kind === "confirm") {
-      const exec = executePendingAction(db, member, pending, now);
-      return reply(exec.text, exec.card, engine);
+      const exec = await executePendingAction(store, member, pending, now);
+      return reply(exec.text, exec.card, engine, member.language, quotaExceeded);
     }
 
     if (intent.kind === "correction" && pending.action_type === "create_order") {
-      const draft = JSON.parse(pending.payload) as CreateOrderDraft;
+      const draft = pending.payload as CreateOrderDraft;
       if (intent.patch.customer) draft.customer = intent.patch.customer;
       if (intent.patch.materials) draft.materials = intent.patch.materials;
       if (intent.patch.due) draft.dueDate = intent.patch.due.isoDate;
@@ -856,31 +785,37 @@ export async function handleUtterance(
           draft.measurements.push(pm);
         }
       }
-      const next = validateAndPromptCreateOrder(db, member, ctx, draft, now);
-      return reply(next.text, next.card, engine);
+      const next = await validateAndPromptCreateOrder(store, member, ctx, draft, now);
+      return reply(next.text, next.card, engine, member.language, quotaExceeded);
     }
   }
 
   // 3. Dispatch fresh intents
   if (intent.kind === "switch_language") {
-    db.prepare("UPDATE members SET language = ? WHERE id = ?").run(intent.language, member.id);
+    await store.updateMember(member.id, member.workshop_id, { language: intent.language });
     const newTemplates = getTemplates(intent.language);
-    return reply(newTemplates.languageSwitched(LANG_LABELS[intent.language].name), null, engine, intent.language);
+    return reply(newTemplates.languageSwitched(LANG_LABELS[intent.language].name), null, engine, intent.language, quotaExceeded);
   }
 
   if (intent.kind === "help") {
-    return reply(t.helpText, null, engine);
+    return reply(t.helpText, null, engine, member.language, quotaExceeded);
+  }
+
+  // RBAC: Leader-only intents
+  const leaderOnlyIntents = new Set(["create_order", "assign_work", "deliver", "summary"]);
+  if (member.role !== "leader" && leaderOnlyIntents.has(intent.kind)) {
+    return reply(t.leaderOnlyAction, null, "gate", member.language, quotaExceeded);
   }
 
   if (intent.kind === "summary") {
-    const summaryCard = getWorkshopSummary(db, member.workshop_id, intent.period, now);
-    return reply(t.summaryReadout(summaryCard), summaryCard, engine);
+    const summaryCard = await store.getWorkshopSummary(member.workshop_id, intent.period, now);
+    return reply(t.summaryReadout(summaryCard), summaryCard, engine, member.language, quotaExceeded);
   }
 
   if (intent.kind === "query") {
-    if (intent.scope === "my_tasks") {
-      const tasks = getMemberTasks(db, member);
-      if (tasks.length === 0) return reply(t.noTasks, null, engine);
+    if (intent.scope === "my_tasks" || member.role !== "leader") {
+      const tasks = await store.getMemberTasks(member);
+      if (tasks.length === 0) return reply(t.noTasks, null, engine, member.language, quotaExceeded);
       const card: TaskListCardData = {
         type: "task_list",
         title: `${member.name}'s Tasks (${tasks.length})`,
@@ -902,27 +837,28 @@ export async function handleUtterance(
           ? ` — ${first.measurements.map((m) => `${m.name} ${m.value} ${m.unit ?? ""}`).join(", ")}`
           : "";
       const firstLine = `${first.stage} for ${first.customerName}'s ${first.product}${measStr}${first.dueDate ? `, due ${formatReadableDate(first.dueDate)}` : ""}`;
-      return reply(t.tasksReadout(tasks.length, firstLine), card, engine);
+      return reply(t.tasksReadout(tasks.length, firstLine), card, engine, member.language, quotaExceeded);
     }
 
-    const todayIso = now.toISOString().slice(0, 10);
-    const allOrders = listOrders(db, member.workshop_id, { search: intent.search });
+    const allOrders = (await store.listOrders(member.workshop_id, { search: intent.search })).filter(
+      (o) => o.status !== "Cancelled",
+    );
     let filtered = allOrders;
     if (intent.scope === "overdue") {
       filtered = allOrders.filter((o) => o.status !== "Delivered" && o.status !== "Completed" && o.due_date && o.due_date < todayIso);
     } else if (intent.scope === "urgent") {
-      const twoDays = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 2)).toISOString().slice(0, 10);
+      const twoDays = addDaysIso(now, 2, timeZone);
       filtered = allOrders.filter((o) => o.status !== "Delivered" && (o.priority === "high" || (o.due_date && o.due_date <= twoDays)));
     } else if (intent.scope === "pending") {
       filtered = allOrders.filter((o) => o.status !== "Delivered" && o.status !== "Completed");
     } else if (intent.scope === "deliveries") {
       const days = intent.period === "week" ? 7 : intent.period === "tomorrow" ? 1 : 0;
-      const maxDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + days)).toISOString().slice(0, 10);
+      const maxDate = addDaysIso(now, days, timeZone);
       filtered = allOrders.filter((o) => o.status !== "Delivered" && o.due_date && o.due_date <= maxDate);
     }
 
     if (filtered.length === 0) {
-      return reply("No matching orders found.", null, engine);
+      return reply(t.noMatchingOrders, null, engine, member.language, quotaExceeded);
     }
 
     const card: TaskListCardData = {
@@ -944,7 +880,7 @@ export async function handleUtterance(
       .slice(0, 3)
       .map((o) => `${o.code}: ${o.customer_name}'s ${o.product} (${o.status})`)
       .join("; ");
-    return reply(`Found ${filtered.length} order${filtered.length === 1 ? "" : "s"}: ${summaryText}.`, card, engine);
+    return reply(t.ordersFound(filtered.length, summaryText), card, engine, member.language, quotaExceeded);
   }
 
   if (intent.kind === "create_order") {
@@ -968,30 +904,35 @@ export async function handleUtterance(
         };
       }),
     };
-    const next = validateAndPromptCreateOrder(db, member, ctx, draft, now);
-    return reply(next.text, next.card, engine);
+    const next = await validateAndPromptCreateOrder(store, member, ctx, draft, now);
+    return reply(next.text, next.card, engine, member.language, quotaExceeded);
   }
 
   if (intent.kind === "assign_work" || intent.kind === "update_progress" || intent.kind === "deliver") {
     const ref: OrderRef =
       intent.kind === "update_progress" ? intent.updates[0]?.target ?? {} : intent.target;
-    let matches = findMatchingOrders(db, member.workshop_id, ref);
+    let matches = await findMatchingOrders(store, member.workshop_id, ref);
 
-    // For worker progress updates without an explicit order name, check their active tasks
     if (matches.length === 0 && intent.kind === "update_progress") {
-      const myTasks = getMemberTasks(db, member);
+      const myTasks = await store.getMemberTasks(member);
       const stage = intent.updates[0]?.stage?.toLowerCase();
       const filteredTasks = stage ? myTasks.filter((tk) => tk.stage.toLowerCase() === stage) : myTasks;
       const orderIds = Array.from(new Set(filteredTasks.map((tk) => tk.order_id)));
-      matches = listOrders(db, member.workshop_id).filter((o) => orderIds.includes(o.id));
+      matches = (await store.listOrders(member.workshop_id)).filter((o) => orderIds.includes(o.id));
     }
 
     if (matches.length === 1) {
-      const next = prepareOrderAction(db, member, ctx, intent, matches[0], now);
-      return reply(next.text, next.card, engine);
+      const next = await prepareOrderAction(store, member, ctx, intent, matches[0], now);
+      return reply(next.text, next.card, engine, member.language, quotaExceeded);
     }
 
-    const candidates = (matches.length > 1 ? matches : listOrders(db, member.workshop_id).filter((o) => o.status !== "Delivered")).slice(0, 5);
+    const candidates = (
+      matches.length > 1
+        ? matches
+        : (await store.listOrders(member.workshop_id)).filter(
+            (o) => o.status !== "Delivered" && o.status !== "Cancelled",
+          )
+    ).slice(0, 5);
     const optionsText = candidates.map((o, idx) => `${idx + 1}: ${o.code} ${o.customer_name}'s ${o.product}`).join("; ");
     const card: ClarifyCardData = {
       type: "clarify",
@@ -1011,9 +952,17 @@ export async function handleUtterance(
         product: o.product,
       })),
     };
-    setPendingAction(db, member.id, member.workshop_id, "clarify_order_choice", choiceDraft, card.question, card, now);
-    return { ...reply(card.question, card, engine) };
+    await store.setPendingAction({
+      memberId: member.id,
+      workshopId: member.workshop_id,
+      actionType: "clarify_order_choice",
+      payload: choiceDraft,
+      summaryText: card.question,
+      card,
+      now,
+    });
+    return reply(card.question, card, engine, member.language, quotaExceeded);
   }
 
-  return reply(t.unknownText, null, engine);
+  return reply(t.unknownText, null, engine, member.language, quotaExceeded);
 }

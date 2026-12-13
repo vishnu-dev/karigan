@@ -1,10 +1,32 @@
 import { SarvamAIClient, SarvamAIError } from "sarvamai";
 import type { Lang } from "@/shared/types";
 
-export const SARVAM_SPEAKERS_V3 = ["priya", "shubh", "ritu", "rahul", "pooja", "rohan", "simran", "kavya", "kavitha", "amit", "dev"] as const;
+export const SARVAM_SPEAKERS_V3 = [
+  "priya",
+  "shubh",
+  "ritu",
+  "rahul",
+  "pooja",
+  "rohan",
+  "simran",
+  "kavya",
+  "kavitha",
+  "amit",
+  "dev",
+] as const;
+
+export type SarvamSpeaker = (typeof SARVAM_SPEAKERS_V3)[number];
+
+export const MAX_AUDIO_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB
+const SARVAM_TIMEOUT_MS = Number(process.env.SARVAM_TIMEOUT_MS || 15000);
 
 export function isSarvamEnabled(): boolean {
   return !!process.env.SARVAM_API_KEY?.trim();
+}
+
+export function isValidSarvamSpeaker(speaker?: string): speaker is SarvamSpeaker {
+  if (!speaker) return false;
+  return (SARVAM_SPEAKERS_V3 as readonly string[]).includes(speaker.trim().toLowerCase());
 }
 
 let cachedClient: SarvamAIClient | null = null;
@@ -39,10 +61,16 @@ const MIME_TO_EXT: Record<string, string> = {
   "audio/mpeg": "mp3",
   "audio/mp3": "mp3",
   "audio/mp4": "m4a",
+  "video/mp4": "m4a",
   "audio/x-m4a": "m4a",
   "audio/flac": "flac",
   "audio/aac": "aac",
 };
+
+export function isSupportedAudioMime(rawType?: string): boolean {
+  const clean = normalizeAudioMimeType(rawType);
+  return clean in MIME_TO_EXT;
+}
 
 export async function normalizeAudioBlob(file: Blob): Promise<File> {
   const cleanType = normalizeAudioMimeType(file.type);
@@ -79,6 +107,15 @@ export function mapSarvamError(err: unknown): SarvamErrorInfo {
   return { status: 500, message: "Speech service error — fell back to browser", fallbackToBrowser: true };
 }
 
+function withTimeout<T>(promise: Promise<T>, label: string): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error(`${label} timed out after ${SARVAM_TIMEOUT_MS}ms`)), SARVAM_TIMEOUT_MS),
+    ),
+  ]);
+}
+
 export async function transcribeAudio(
   file: Blob,
   lang: Lang | "auto",
@@ -93,13 +130,16 @@ export async function transcribeAudio(
   const model = (process.env.SARVAM_STT_MODEL?.trim() || "saaras:v4") as "saaras:v4";
   const langCode = (lang === "auto" ? "unknown" : `${lang}-IN`) as "unknown";
 
-  const res = await client.speechToText.transcribe({
-    file: cleanFile,
-    model,
-    mode: "codemix",
-    language_code: langCode,
-    keyterms: keyterms.slice(0, 50),
-  });
+  const res = await withTimeout(
+    client.speechToText.transcribe({
+      file: cleanFile,
+      model,
+      mode: "codemix",
+      language_code: langCode,
+      keyterms: keyterms.slice(0, 50),
+    }),
+    "Sarvam STT",
+  );
 
   return {
     text: res.transcript ?? "",
@@ -119,18 +159,28 @@ export async function synthesizeSpeech(
   }
 
   const model = (process.env.SARVAM_TTS_MODEL?.trim() || "bulbul:v3") as "bulbul:v3";
-  const speaker = (speakerOverride?.trim() || process.env.SARVAM_TTS_SPEAKER?.trim() || "priya") as "priya";
+  const requested = speakerOverride?.trim().toLowerCase();
+  const envDefault = process.env.SARVAM_TTS_SPEAKER?.trim().toLowerCase() || "priya";
+  const speaker = (isValidSarvamSpeaker(requested) ? requested : isValidSarvamSpeaker(envDefault) ? envDefault : "priya") as "priya";
   const langCode = `${lang}-IN` as "en-IN";
 
-  const res = await client.textToSpeech.convert({
-    text: text.slice(0, 2500),
-    language_code: langCode,
-    model,
-    speaker,
-    output_audio_codec: "mp3",
-    speech_sample_rate: 24000,
-    enable_preprocessing: true,
-  });
+  const res = await withTimeout(
+    client.textToSpeech.convert({
+      text: text.slice(0, 2500),
+      language_code: langCode,
+      model,
+      speaker,
+      output_audio_codec: "mp3",
+      speech_sample_rate: 24000,
+      enable_preprocessing: true,
+    }),
+    "Sarvam TTS",
+  );
 
-  return Buffer.from(res.audios[0], "base64");
+  const firstAudio = res.audios?.[0];
+  if (!firstAudio) {
+    throw new Error("Sarvam TTS returned no audio payload");
+  }
+
+  return Buffer.from(firstAudio, "base64");
 }

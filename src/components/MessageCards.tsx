@@ -1,6 +1,7 @@
 "use client";
 
-import { Check, Edit3, Volume2, X } from "lucide-react";
+import { Check, Edit3, MessageCircle, Volume2, X } from "lucide-react";
+import { buildWhatsAppOrderUrl } from "@/shared/phone";
 import type {
   ChatMessage,
   ClarifyCardData,
@@ -79,15 +80,35 @@ export function UserBubble({
 export function JobCard({
   card,
   isLatestDraft,
+  busy = false,
+  workshopName = "Karigan Workshop",
+  lang = "en",
   onQuickSend,
   onEditDraft,
 }: {
   card: JobCardData;
   isLatestDraft: boolean;
+  busy?: boolean;
+  workshopName?: string;
+  lang?: import("@/shared/types").Lang;
   onQuickSend: (text: string) => void;
   onEditDraft: () => void;
 }) {
   const isDraft = card.mode === "draft";
+  const waUrl =
+    !isDraft && card.customerPhone && card.orderCode
+      ? buildWhatsAppOrderUrl({
+          phone: card.customerPhone,
+          customerName: card.customerName,
+          product: card.product,
+          orderCode: card.orderCode,
+          workshopName,
+          status: card.status,
+          dueDate: card.dueDate,
+          lang,
+        })
+      : null;
+
   return (
     <div
       className={`mt-2 rounded-xl border p-3 ${
@@ -170,28 +191,45 @@ export function JobCard({
         <div className="mt-3 grid grid-cols-3 gap-2">
           <button
             type="button"
+            disabled={busy}
             onClick={() => onQuickSend("yes")}
-            className="min-h-[42px] flex items-center justify-center gap-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-colors"
+            className="min-h-[42px] flex items-center justify-center gap-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-colors disabled:opacity-50"
           >
             <Check className="w-4 h-4" />
             Save
           </button>
           <button
             type="button"
+            disabled={busy}
             onClick={onEditDraft}
-            className="min-h-[42px] flex items-center justify-center gap-1 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 text-xs font-bold border border-amber-300 transition-colors"
+            className="min-h-[42px] flex items-center justify-center gap-1 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 text-xs font-bold border border-amber-300 transition-colors disabled:opacity-50"
           >
             <Edit3 className="w-3.5 h-3.5" />
             Edit
           </button>
           <button
             type="button"
+            disabled={busy}
             onClick={() => onQuickSend("cancel")}
-            className="min-h-[42px] flex items-center justify-center gap-1 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold border border-stone-300 transition-colors"
+            className="min-h-[42px] flex items-center justify-center gap-1 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold border border-stone-300 transition-colors disabled:opacity-50"
           >
             <X className="w-4 h-4" />
             Cancel
           </button>
+        </div>
+      )}
+
+      {waUrl && (
+        <div className="mt-2.5 pt-2 border-t border-emerald-100">
+          <a
+            href={waUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+          >
+            <MessageCircle className="w-3.5 h-3.5" />
+            <span>Notify Customer on WhatsApp</span>
+          </a>
         </div>
       )}
     </div>
@@ -323,12 +361,16 @@ export function ClarifyCard({
 export function AssistantBubble({
   message,
   isLatest,
+  busy = false,
+  workshopName,
   onReplay,
   onQuickSend,
   onEditDraft,
 }: {
   message: ChatMessage;
   isLatest: boolean;
+  busy?: boolean;
+  workshopName?: string;
   onReplay: (text: string, lang: ChatMessage["language"]) => void;
   onQuickSend: (text: string) => void;
   onEditDraft: () => void;
@@ -355,6 +397,9 @@ export function AssistantBubble({
           <JobCard
             card={message.card}
             isLatestDraft={isLatest}
+            busy={busy}
+            workshopName={workshopName}
+            lang={message.language}
             onQuickSend={onQuickSend}
             onEditDraft={onEditDraft}
           />

@@ -1,8 +1,7 @@
 import type { Lang, SummaryCardData } from "@/shared/types";
 
-interface Phrases {
+export interface Phrases {
   lowConfidence: string;
-  speakerMismatch: (name: string) => string;
   confirmPrompt: (summary: string) => string;
   savedOrder: (code: string, customer: string, product: string) => string;
   savedUpdate: (details: string) => string;
@@ -12,9 +11,12 @@ interface Phrases {
   askWhichOrder: (optionsText: string) => string;
   askUnknownWorker: (raw: string, names: string) => string;
   noTasks: string;
+  noMatchingOrders: string;
+  ordersFound: (count: number, summaryText: string) => string;
   tasksReadout: (count: number, firstLine: string) => string;
   summaryReadout: (s: SummaryCardData) => string;
   languageSwitched: (langName: string) => string;
+  leaderOnlyAction: string;
   helpText: string;
   unknownText: string;
 }
@@ -22,7 +24,6 @@ interface Phrases {
 const TEMPLATES: Record<Lang, Phrases> = {
   en: {
     lowConfidence: "I couldn't hear clearly. Please repeat or move somewhere quieter, or tap edit to fix the transcript.",
-    speakerMismatch: (name) => `Different voice detected; is this ${name}? Nothing was changed. Please speak again or switch speaker.`,
     confirmPrompt: (summary) => `${summary} Shall I save this?`,
     savedOrder: (code, customer, product) => `Saved order ${code} for ${customer}'s ${product}.`,
     savedUpdate: (details) => `Done. Updated: ${details}.`,
@@ -32,16 +33,18 @@ const TEMPLATES: Record<Lang, Phrases> = {
     askWhichOrder: (optionsText) => `I found more than one matching order. Which one do you mean? ${optionsText}`,
     askUnknownWorker: (raw, names) => `I didn't recognise "${raw}" on your team. Who should I assign it to? (${names})`,
     noTasks: "You have no pending tasks right now.",
+    noMatchingOrders: "No matching orders found.",
+    ordersFound: (count, summaryText) => `Found ${count} order${count === 1 ? "" : "s"}: ${summaryText}.`,
     tasksReadout: (count, firstLine) => `You have ${count} open ${count === 1 ? "task" : "tasks"}. First: ${firstLine}.`,
     summaryReadout: (s) =>
       `${s.period === "week" ? "Weekly" : "Today's"} summary: ${s.activeOrders} active orders, ${s.pendingTasks} pending tasks, ${s.overdueOrders} overdue, and ${s.upcomingDeliveries} upcoming deliveries.`,
     languageSwitched: (langName) => `Switched to ${langName}. I will reply in ${langName} now.`,
+    leaderOnlyAction: "Only the workshop leader can create orders, assign tasks, mark deliveries, or view full workshop summaries. You can ask for your tasks or update your progress.",
     helpText: "You can create orders, assign tasks to workers or teams, ask 'what's next for me?', report progress, or ask for today's or this week's summary.",
     unknownText: "I didn't quite catch that. Try saying a new order, assigning a task, asking for your work, or asking for a summary.",
   },
   ta: {
     lowConfidence: "சரியாகக் கேட்கவில்லை. அமைதியான இடத்தில் மீண்டும் சொல்லுங்கள் அல்லது திருத்துங்கள்.",
-    speakerMismatch: (name) => `வேறொரு குரல் கேட்கிறது; இது ${name} தானா? எதுவும் மாற்றப்படவில்லை.`,
     confirmPrompt: (summary) => `${summary} இதை சேமிக்கலாமா? (ஆமா / வேண்டாம்)`,
     savedOrder: (code, customer, product) => `ஆர்டர் ${code} (${customer} - ${product}) சேமிக்கப்பட்டது.`,
     savedUpdate: (details) => `சரி, புதுப்பிக்கப்பட்டது: ${details}.`,
@@ -51,16 +54,18 @@ const TEMPLATES: Record<Lang, Phrases> = {
     askWhichOrder: (optionsText) => `ஒன்றுக்கு மேற்பட்ட ஆர்டர்கள் உள்ளன. எதைச் சொல்கிறீர்கள்? ${optionsText}`,
     askUnknownWorker: (raw, names) => `"${raw}" குழுவில் இல்லை. யாருக்கு கொடுக்க வேண்டும்? (${names})`,
     noTasks: "உங்களுக்கு இப்போது நிலுவை வேலைகள் இல்லை.",
+    noMatchingOrders: "பொருந்தும் ஆர்டர்கள் எதுவும் இல்லை.",
+    ordersFound: (count, summaryText) => `${count} ஆர்டர்கள் உள்ளன: ${summaryText}.`,
     tasksReadout: (count, firstLine) => `உங்களுக்கு ${count} வேலைகள் உள்ளன. முதல் வேலை: ${firstLine}.`,
     summaryReadout: (s) =>
       `${s.period === "week" ? "இந்த வார" : "இன்றைய"} சுருக்கம்: ${s.activeOrders} ஆர்டர்கள் செயல்பாட்டில், ${s.pendingTasks} நிலுவை வேலைகள், ${s.overdueOrders} தாமதம், ${s.upcomingDeliveries} டெலிவரிகள்.`,
     languageSwitched: (langName) => `${langName} மொழிக்கு மாற்றப்பட்டது.`,
+    leaderOnlyAction: "புதிய ஆர்டர், வேலை ஒதுக்கீடு, டெலிவரி மற்றும் முழு சுருக்கம் ஆகியவை உரிமையாளருக்கு மட்டுமே. உங்கள் வேலைகளைப் பார்க்கலாம் அல்லது நிலையைப் புதுப்பிக்கலாம்.",
     helpText: "புதிய ஆர்டர் போடலாம், வேலை கொடுக்கலாம், 'எனக்கு என்ன வேலை?' என்று கேட்கலாம், அல்லது வார சுருக்கம் கேட்கலாம்.",
     unknownText: "புரியவில்லை. புதிய ஆர்டர், வேலை ஒதுக்கீடு, அல்லது சுருக்கம் பற்றிச் சொல்லுங்கள்.",
   },
   hi: {
     lowConfidence: "साफ़ सुनाई नहीं दिया। कृपया शांत जगह से दोबारा बोलें या टेक्स्ट संपादित करें।",
-    speakerMismatch: (name) => `अलग आवाज़ सुनाई दी; क्या यह ${name} हैं? कुछ भी बदला नहीं गया।`,
     confirmPrompt: (summary) => `${summary} क्या इसे सेव कर दूँ? (हाँ / नहीं)`,
     savedOrder: (code, customer, product) => `ऑर्डर ${code} (${customer} का ${product}) सेव हो गया।`,
     savedUpdate: (details) => `ठीक है, अपडेट हो गया: ${details}।`,
@@ -70,16 +75,18 @@ const TEMPLATES: Record<Lang, Phrases> = {
     askWhichOrder: (optionsText) => `एक से ज़्यादा ऑर्डर मिले। आप किसकी बात कर रहे हैं? ${optionsText}`,
     askUnknownWorker: (raw, names) => `टीम में "${raw}" नहीं मिले। यह काम किसे देना है? (${names})`,
     noTasks: "अभी आपका कोई काम बाकी नहीं है।",
+    noMatchingOrders: "कोई मिलता-जुलता ऑर्डर नहीं मिला।",
+    ordersFound: (count, summaryText) => `${count} ऑर्डर मिले: ${summaryText}।`,
     tasksReadout: (count, firstLine) => `आपके ${count} काम बाकी हैं। पहला: ${firstLine}।`,
     summaryReadout: (s) =>
       `${s.period === "week" ? "इस हफ़्ते" : "आज"} का सारांश: ${s.activeOrders} सक्रिय ऑर्डर, ${s.pendingTasks} बाकी काम, ${s.overdueOrders} देरी से, और ${s.upcomingDeliveries} आने वाली डिलीवरी।`,
     languageSwitched: (langName) => `${langName} में बदल दिया गया है।`,
+    leaderOnlyAction: "नया ऑर्डर बनाना, काम बाँटना, डिलीवरी और पूरा सारांश केवल वर्कशॉप लीडर के लिए है। आप अपने काम देख सकते हैं और प्रगति अपडेट कर सकते हैं।",
     helpText: "आप नया ऑर्डर बना सकते हैं, काम बाँट सकते हैं, 'मेरा क्या काम है?' पूछ सकते हैं, या हफ़्ते का सारांश सुन सकते हैं।",
     unknownText: "मैं समझ नहीं पाया। कृपया नया ऑर्डर, काम, प्रगति या सारांश के बारे में बोलें।",
   },
   kn: {
     lowConfidence: "ಸ್ಪಷ್ಟವಾಗಿ ಕೇಳಿಸಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಶಾಂತ ಸ್ಥಳದಲ್ಲಿ ಮತ್ತೆ ಹೇಳಿ.",
-    speakerMismatch: (name) => `ಬೇರೆ ಧ್ವನಿ ಕೇಳಿಸುತ್ತಿದೆ; ಇದು ${name} ಅವರೇ? ಏನೂ ಬದಲಾಯಿಸಿಲ್ಲ.`,
     confirmPrompt: (summary) => `${summary} ಇದನ್ನು ಉಳಿಸಲೇ? (ಹೌದು / ಬೇಡ)`,
     savedOrder: (code, customer, product) => `ಆರ್ಡರ್ ${code} (${customer} - ${product}) ಉಳಿಸಲಾಗಿದೆ.`,
     savedUpdate: (details) => `ಸರಿ, ನವೀಕರಿಸಲಾಗಿದೆ: ${details}.`,
@@ -89,16 +96,18 @@ const TEMPLATES: Record<Lang, Phrases> = {
     askWhichOrder: (optionsText) => `ಒಂದಕ್ಕಿಂತ ಹೆಚ್ಚು ಆರ್ಡರ್‌ಗಳಿವೆ. ಯಾವುದು? ${optionsText}`,
     askUnknownWorker: (raw, names) => `"${raw}" ತಂಡದಲ್ಲಿ ಇಲ್ಲ. ಯಾರಿಗೆ ಕೊಡಬೇಕು? (${names})`,
     noTasks: "ನಿಮಗೆ ಈಗ ಯಾವುದೇ ಬಾಕಿ ಕೆಲಸಗಳಿಲ್ಲ.",
+    noMatchingOrders: "ಹೊಂದಾಣಿಕೆಯ ಆರ್ಡರ್‌ಗಳು ಕಂಡುಬಂದಿಲ್ಲ.",
+    ordersFound: (count, summaryText) => `${count} ಆರ್ಡರ್‌ಗಳು ಕಂಡುಬಂದಿವೆ: ${summaryText}.`,
     tasksReadout: (count, firstLine) => `ನಿಮಗೆ ${count} ಕೆಲಸಗಳಿವೆ. ಮೊದಲನೆಯದು: ${firstLine}.`,
     summaryReadout: (s) =>
       `${s.period === "week" ? "ಈ ವಾರದ" : "ಇಂದಿನ"} ವಿವರ: ${s.activeOrders} ಸಕ್ರಿಯ ಆರ್ಡರ್, ${s.pendingTasks} ಬಾಕಿ ಕೆಲಸ, ${s.overdueOrders} ತಡವಾದವು, ${s.upcomingDeliveries} ಡೆಲಿವರಿ.`,
     languageSwitched: (langName) => `${langName} ಭಾಷೆಗೆ ಬದಲಾಯಿಸಲಾಗಿದೆ.`,
+    leaderOnlyAction: "ಹೊಸ ಆರ್ಡರ್, ಕೆಲಸ ಹಂಚಿಕೆ ಮತ್ತು ಪೂರ್ಣ ವಿವರಗಳು ಲೀಡರ್‌ಗೆ ಮಾತ್ರ. ನೀವು ನಿಮ್ಮ ಕೆಲಸಗಳನ್ನು ನೋಡಬಹುದು ಮತ್ತು ಪ್ರಗತಿ ಅಪ್‌ಡೇಟ್ ಮಾಡಬಹುದು.",
     helpText: "ಹೊಸ ಆರ್ಡರ್, ಕೆಲಸ ಹಂಚಿಕೆ, ನಿಮ್ಮ ಕೆಲಸ, ಅಥವಾ ವಾರದ ವಿವರ ಕೇಳಬಹುದು.",
     unknownText: "ಅರ್ಥವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಹೇಳಿ.",
   },
   te: {
     lowConfidence: "స్పష్టంగా వినిపించలేదు. దయచేసి మళ్ళీ చెప్పండి.",
-    speakerMismatch: (name) => `వేరే గొంతు వినిపిస్తోంది; ఇది ${name} గారా? ఏదీ మార్చలేదు.`,
     confirmPrompt: (summary) => `${summary} దీన్ని సేవ్ చేయాలా? (అవును / వద్దు)`,
     savedOrder: (code, customer, product) => `ఆర్డర్ ${code} (${customer} - ${product}) సేవ్ అయింది.`,
     savedUpdate: (details) => `అయింది, అప్‌డేట్ చేశాను: ${details}.`,
@@ -108,16 +117,18 @@ const TEMPLATES: Record<Lang, Phrases> = {
     askWhichOrder: (optionsText) => `ఒకటి కంటే ఎక్కువ ఆర్డర్లు ఉన్నాయి. ఏది? ${optionsText}`,
     askUnknownWorker: (raw, names) => `"${raw}" టీమ్‌లో లేరు. ఎవరికి ఇవ్వాలి? (${names})`,
     noTasks: "మీకు ఇప్పుడు పెండింగ్ పనులు లేవు.",
+    noMatchingOrders: "సరిపోయే ఆర్డర్లు ఏవీ లేవు.",
+    ordersFound: (count, summaryText) => `${count} ఆర్డర్లు ఉన్నాయి: ${summaryText}.`,
     tasksReadout: (count, firstLine) => `మీకు ${count} పనులు ఉన్నాయి. మొదటిది: ${firstLine}.`,
     summaryReadout: (s) =>
       `${s.period === "week" ? "ఈ వారం" : "ఈరోజు"} సారాంశం: ${s.activeOrders} యాక్టివ్ ఆర్డర్లు, ${s.pendingTasks} పెండింగ్ పనులు, ${s.overdueOrders} ఆలస్యం, ${s.upcomingDeliveries} డెలివరీలు.`,
     languageSwitched: (langName) => `${langName} భాషకు మార్చాను.`,
+    leaderOnlyAction: "కొత్త ఆర్డర్, పని కేటాయింపు, డెలివరీ మరియు పూర్తి సారాంశం లీడర్‌కు మాత్రమే. మీరు మీ పనులు చూడవచ్చు మరియు ప్రోగ్రెస్ అప్‌డేట్ చేయవచ్చు.",
     helpText: "కొత్త ఆర్డర్, పని కేటాయింపు, మీ పనులు లేదా వారం సారాంశం అడగవచ్చు.",
-    unknownText: "అర్థం కాలేదు. దయచేసి మళ్ళీ చెప్పండి.",
+    unknownText: "అర్థం కాలేదు. దಯచేసి మళ్ళీ చెప్పండి.",
   },
   ml: {
     lowConfidence: "വ്യക്തമായി കേട്ടില്ല. ദയവായി വീണ്ടും പറയൂ.",
-    speakerMismatch: (name) => `മറ്റൊരു ശബ്ദമാണ് കേൾക്കുന്നത്; ഇത് ${name} ആണോ? ഒന്നും മാറ്റിയിട്ടില്ല.`,
     confirmPrompt: (summary) => `${summary} ഇത് സേവ് ചെയ്യട്ടെ? (അതെ / വേണ്ട)`,
     savedOrder: (code, customer, product) => `ഓർഡർ ${code} (${customer} - ${product}) സേവ് ചെയ്തു.`,
     savedUpdate: (details) => `ശരി, അപ്‌ഡേറ്റ് ചെയ്തു: ${details}.`,
@@ -127,10 +138,13 @@ const TEMPLATES: Record<Lang, Phrases> = {
     askWhichOrder: (optionsText) => `ഒന്നിലധികം ഓർഡറുകൾ ഉണ്ട്. ഏതാണ് ഉദ്ദേശിച്ചത്? ${optionsText}`,
     askUnknownWorker: (raw, names) => `"${raw}" ടീമിൽ ഇല്ല. ആർക്കാണ് നൽകേണ്ടത്? (${names})`,
     noTasks: "നിങ്ങൾക്ക് ഇപ്പോൾ ബാക്കി ജോലികൾ ഒന്നുമില്ല.",
+    noMatchingOrders: "പൊരുത്തപ്പെടുന്ന ഓർഡറുകൾ ഒന്നും കണ്ടെത്തിയില്ല.",
+    ordersFound: (count, summaryText) => `${count} ഓർഡറുകൾ കണ്ടെത്തി: ${summaryText}.`,
     tasksReadout: (count, firstLine) => `നിങ്ങൾക്ക് ${count} ജോലികൾ ഉണ്ട്. ആദ്യത്തേത്: ${firstLine}.`,
     summaryReadout: (s) =>
       `${s.period === "week" ? "ഈ ആഴ്ചയിലെ" : "ഇന്നത്തെ"} സംഗ്രഹം: ${s.activeOrders} സജീവ ഓർഡറുകൾ, ${s.pendingTasks} ബാക്കി ജോലികൾ, ${s.overdueOrders} വൈകിയവ, ${s.upcomingDeliveries} ഡെലിവറികൾ.`,
     languageSwitched: (langName) => `${langName} ഭാഷയിലേക്ക് മാറ്റി.`,
+    leaderOnlyAction: "പുതിയ ഓർഡർ, ജോലി ഏൽപ്പിക്കൽ, ഡെലിവറി, സംഗ്രഹം എന്നിവ ലീഡർക്ക് മാത്രമാണ്. നിങ്ങൾക്ക് നിങ്ങളുടെ ജോലികൾ കാണാനും പുരോഗതി അപ്‌ഡേറ്റ് ചെയ്യാനും കഴിയും.",
     helpText: "പുതിയ ഓർഡർ, ജോലി ഏൽപ്പിക്കൽ, നിങ്ങളുടെ ജോലികൾ, അല്ലെങ്കിൽ സംഗ്രഹം ചോദിക്കാം.",
     unknownText: "മനസ്സിലായില്ല. ദയവായി വീണ്ടും പറയൂ.",
   },
