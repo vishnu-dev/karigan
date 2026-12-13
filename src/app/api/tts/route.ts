@@ -31,12 +31,18 @@ export async function POST(req: NextRequest) {
   }
 
   const session = await resolveSession(req);
-  if (!isActiveSession(session)) {
+  const isOnboarding = session.kind === "needs_onboarding";
+  if (!isActiveSession(session) && !isOnboarding) {
     return NextResponse.json({ error: "Authentication required" }, { status: 401 });
   }
 
-  const rlKey = session.kind === "demo" ? `tts:demo:${getClientIp(req.headers)}` : `tts:${session.workshop.id}`;
-  const rl = checkRateLimit(rlKey, session.kind === "demo" ? 20 : 60, 60 * 1000);
+  const rlKey = isOnboarding
+    ? `tts:onboard:${session.authUserId}`
+    : session.kind === "demo"
+      ? `tts:demo:${getClientIp(req.headers)}`
+      : `tts:${session.workshop.id}`;
+  const rlLimit = isOnboarding ? 30 : session.kind === "demo" ? 20 : 60;
+  const rl = checkRateLimit(rlKey, rlLimit, 60 * 1000);
   if (!rl.allowed) {
     return NextResponse.json(
       { error: "Rate limit reached", fallbackToBrowser: true },
@@ -44,13 +50,16 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const todayIso = getTodayIso(new Date(), session.workshop.timezone);
-  const usage = await session.store.getDailyUsage(session.workshop.id, todayIso);
-  if (usage.remaining <= 0) {
-    return NextResponse.json(
-      { error: "Daily cloud speech quota reached", fallbackToBrowser: true },
-      { status: 429 },
-    );
+  let todayIso: string | null = null;
+  if (isActiveSession(session)) {
+    todayIso = getTodayIso(new Date(), session.workshop.timezone);
+    const usage = await session.store.getDailyUsage(session.workshop.id, todayIso);
+    if (usage.remaining <= 0) {
+      return NextResponse.json(
+        { error: "Daily cloud speech quota reached", fallbackToBrowser: true },
+        { status: 429 },
+      );
+    }
   }
 
   try {
@@ -61,7 +70,9 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Unsupported Gemini voice" }, { status: 400 });
       }
       const { audio, contentType } = await synthesizeSpeechWithGemini(body.text, body.lang, body.speaker);
-      await session.store.incrementDailyUsage(session.workshop.id, todayIso, "tts");
+      if (isActiveSession(session) && todayIso) {
+        await session.store.incrementDailyUsage(session.workshop.id, todayIso, "tts");
+      }
       return new NextResponse(new Uint8Array(audio), {
         status: 200,
         headers: {
@@ -75,7 +86,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Unsupported TTS speaker" }, { status: 400 });
     }
     const mp3 = await synthesizeWithSarvam(body.text, body.lang, body.speaker);
-    await session.store.incrementDailyUsage(session.workshop.id, todayIso, "tts");
+    if (isActiveSession(session) && todayIso) {
+      await session.store.incrementDailyUsage(session.workshop.id, todayIso, "tts");
+    }
     return new NextResponse(new Uint8Array(mp3), {
       status: 200,
       headers: {

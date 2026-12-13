@@ -13,6 +13,8 @@ export function AuthScreen({
   supabasePublishableKey,
   demoEnabled = false,
   fakeOtpEnabled = false,
+  initialLang = "en",
+  onLangChange,
   onAuthenticated,
   onStartDemo,
 }: {
@@ -21,10 +23,12 @@ export function AuthScreen({
   supabasePublishableKey?: string | null;
   demoEnabled?: boolean;
   fakeOtpEnabled?: boolean;
+  initialLang?: Lang;
+  onLangChange?: (lang: Lang) => void;
   onAuthenticated: () => Promise<void>;
   onStartDemo: () => void;
 }) {
-  const [lang, setLang] = useState<Lang>("en");
+  const [lang, setLang] = useState<Lang>(initialLang);
   const [phoneInput, setPhoneInput] = useState("");
   const [otpInput, setOtpInput] = useState("");
   const [step, setStep] = useState<"phone" | "otp">("phone");
@@ -33,6 +37,11 @@ export function AuthScreen({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ui = getUi(lang);
+
+  const selectLang = (code: Lang) => {
+    setLang(code);
+    onLangChange?.(code);
+  };
 
   const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -172,7 +181,7 @@ export function AuthScreen({
             <button
               key={code}
               type="button"
-              onClick={() => setLang(code)}
+              onClick={() => selectLang(code)}
               className={`px-3 py-1.5 rounded-full text-xs font-medium shrink-0 tactile-press border ${
                 lang === code
                   ? "bg-[#18181B] text-white border-[#18181B]"

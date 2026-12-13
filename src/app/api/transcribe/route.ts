@@ -22,12 +22,18 @@ export async function POST(req: NextRequest) {
   }
 
   const session = await resolveSession(req);
-  if (!isActiveSession(session)) {
+  const isOnboarding = session.kind === "needs_onboarding";
+  if (!isActiveSession(session) && !isOnboarding) {
     return NextResponse.json({ error: "Authentication required" }, { status: 401 });
   }
 
-  const rlKey = session.kind === "demo" ? `stt:demo:${getClientIp(req.headers)}` : `stt:${session.workshop.id}`;
-  const rl = checkRateLimit(rlKey, session.kind === "demo" ? 15 : 40, 60 * 1000);
+  const rlKey = isOnboarding
+    ? `stt:onboard:${session.authUserId}`
+    : session.kind === "demo"
+      ? `stt:demo:${getClientIp(req.headers)}`
+      : `stt:${session.workshop.id}`;
+  const rlLimit = isOnboarding ? 20 : session.kind === "demo" ? 15 : 40;
+  const rl = checkRateLimit(rlKey, rlLimit, 60 * 1000);
   if (!rl.allowed) {
     return NextResponse.json(
       { error: "Rate limit reached — falling back to browser speech", fallbackToBrowser: true },
@@ -35,13 +41,16 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const todayIso = getTodayIso(new Date(), session.workshop.timezone);
-  const usage = await session.store.getDailyUsage(session.workshop.id, todayIso);
-  if (usage.remaining <= 0) {
-    return NextResponse.json(
-      { error: "Daily cloud speech quota reached — using browser speech", fallbackToBrowser: true },
-      { status: 429 },
-    );
+  let todayIso: string | null = null;
+  if (isActiveSession(session)) {
+    todayIso = getTodayIso(new Date(), session.workshop.timezone);
+    const usage = await session.store.getDailyUsage(session.workshop.id, todayIso);
+    if (usage.remaining <= 0) {
+      return NextResponse.json(
+        { error: "Daily cloud speech quota reached — using browser speech", fallbackToBrowser: true },
+        { status: 429 },
+      );
+    }
   }
 
   try {
@@ -59,12 +68,16 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Unsupported audio format" }, { status: 415 });
     }
 
-    const keyterms = await session.store.getWorkshopKeyterms(session.workshop.id);
+    const keyterms = isActiveSession(session)
+      ? await session.store.getWorkshopKeyterms(session.workshop.id)
+      : ["Tailoring", "Carpentry", "Masonry", "Painting", "Decoration"];
     const result = useGemini
       ? await transcribeAudioWithGemini(audio, lang, keyterms)
       : await transcribeWithSarvam(audio, lang, keyterms);
 
-    await session.store.incrementDailyUsage(session.workshop.id, todayIso, "stt");
+    if (isActiveSession(session) && todayIso) {
+      await session.store.incrementDailyUsage(session.workshop.id, todayIso, "stt");
+    }
     return NextResponse.json({ ...result, engine: useGemini ? "gemini" : "sarvam" });
   } catch (err) {
     if (useSarvam) {

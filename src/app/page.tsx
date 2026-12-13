@@ -41,6 +41,7 @@ export default function HomePage() {
   const [session, setSession] = useState<SessionPayload | null>(null);
   const [demo, setDemo] = useState<DemoContextHeaders | null>(null);
   const [pickingDemoPersona, setPickingDemoPersona] = useState(false);
+  const [preferredLang, setPreferredLang] = useState<Lang>("en");
   const [loading, setLoading] = useState(true);
 
   const loadBootstrap = useCallback(async (demoOverride?: DemoContextHeaders | null) => {
@@ -172,6 +173,8 @@ export default function HomePage() {
         supabasePublishableKey={session.supabasePublishableKey ?? null}
         demoEnabled={Boolean(session.demoEnabled)}
         fakeOtpEnabled={Boolean(session.fakeOtpEnabled)}
+        initialLang={preferredLang}
+        onLangChange={setPreferredLang}
         onAuthenticated={() => loadBootstrap(null)}
         onStartDemo={handleStartDemo}
       />
@@ -182,6 +185,8 @@ export default function HomePage() {
     return (
       <OnboardingScreen
         phone={session.phone ?? null}
+        health={health}
+        initialLang={preferredLang}
         onCreated={() => loadBootstrap(null)}
         onSignOut={handleSignOut}
       />
