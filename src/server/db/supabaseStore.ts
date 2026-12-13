@@ -1056,4 +1056,21 @@ export class SupabaseStore implements KariganStore {
       workerBreakdown,
     };
   }
+
+  async resetWorkshopData(workshopId: string, actorMemberId: string, now: Date = new Date()): Promise<void> {
+    // Delete dependent tables first; tasks cascade-deletes with orders.
+    const tables = ["pending_actions", "messages", "events", "orders", "customers"] as const;
+    for (const table of tables) {
+      const { error } = await this.client.from(table).delete().eq("workshop_id", workshopId);
+      if (error) throw new Error(`Failed to clear ${table}: ${error.message}`);
+    }
+
+    await this.recordEvent({
+      workshopId,
+      memberId: actorMemberId,
+      eventType: "workshop.reset",
+      payload: {},
+      now,
+    });
+  }
 }

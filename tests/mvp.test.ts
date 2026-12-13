@@ -142,4 +142,45 @@ describe("MVP Production Hardening", () => {
       new Date(page.messages[0].created_at).getTime(),
     );
   });
+
+  it("resets operational data for one workshop without affecting its roster, quota, or other workshops", async () => {
+    const store = new MemoryStore(true);
+    await store.saveMessage({
+      workshopId: "ws-tailoring",
+      memberId: "mem-murugan",
+      role: "user",
+      text: "Hello",
+      card: null,
+      language: "en",
+      confidence: 1,
+      sttEngine: "text",
+    });
+    await store.setPendingAction({
+      memberId: "mem-murugan",
+      workshopId: "ws-tailoring",
+      actionType: "create_order",
+      payload: {},
+      summaryText: "Pending",
+      card: null,
+    });
+    await store.incrementDailyUsage("ws-tailoring", "2026-12-01", "stt");
+
+    const membersBefore = await store.getWorkshopMembers("ws-tailoring");
+    const otherOrdersBefore = await store.listOrders("ws-carpentry");
+    expect(otherOrdersBefore.length).toBeGreaterThan(0);
+
+    await store.resetWorkshopData("ws-tailoring", "mem-murugan");
+
+    expect(await store.listOrders("ws-tailoring")).toHaveLength(0);
+    expect(await store.getWorkshopCustomers("ws-tailoring")).toHaveLength(0);
+    expect((await store.listMessages("mem-murugan")).messages).toHaveLength(0);
+    expect(await store.getPendingAction("mem-murugan")).toBeNull();
+    expect(await store.getMemberTasks(membersBefore[0])).toHaveLength(0);
+
+    // Preserved: workshop, members, usage quota, and other workshops
+    expect(await store.getWorkshop("ws-tailoring")).not.toBeNull();
+    expect(await store.getWorkshopMembers("ws-tailoring")).toHaveLength(membersBefore.length);
+    expect((await store.getDailyUsage("ws-tailoring", "2026-12-01")).sttCalls).toBe(1);
+    expect(await store.listOrders("ws-carpentry")).toHaveLength(otherOrdersBefore.length);
+  });
 });

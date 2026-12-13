@@ -17,6 +17,7 @@ export function SettingsModal({
   onChangeSpeaker,
   onUnitChange,
   onResetDemo,
+  onResetWorkshop,
   onExitDemo,
   onSignOut,
   onClose,
@@ -40,18 +41,42 @@ export function SettingsModal({
   onChangeSpeaker: (s: string) => void;
   onUnitChange: (unit: MeasurementUnit) => void;
   onResetDemo: () => Promise<void>;
+  onResetWorkshop?: () => Promise<void>;
   onExitDemo: () => void;
   onSignOut: () => Promise<void>;
   onClose: () => void;
 }) {
   const ui = getUi(member.language);
   const [resetting, setResetting] = useState(false);
+  const [confirmingReset, setConfirmingReset] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
 
   const handleReset = async () => {
     setResetting(true);
-    await onResetDemo();
-    setResetting(false);
-    onClose();
+    setResetError(null);
+    try {
+      await onResetDemo();
+      onClose();
+    } catch (err) {
+      setResetError(err instanceof Error ? err.message : "Failed to reset demo.");
+    } finally {
+      setResetting(false);
+    }
+  };
+
+  const handleResetWorkshop = async () => {
+    if (!onResetWorkshop) return;
+    setResetting(true);
+    setResetError(null);
+    try {
+      await onResetWorkshop();
+      setConfirmingReset(false);
+      onClose();
+    } catch (err) {
+      setResetError(err instanceof Error ? err.message : "Failed to reset workshop data.");
+    } finally {
+      setResetting(false);
+    }
   };
 
   const usedCount = usage ? Math.max(0, usage.dailyAiLimit - usage.remaining) : 0;
@@ -242,17 +267,74 @@ export function SettingsModal({
               </div>
             </section>
           ) : (
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                void onSignOut();
-              }}
-              className="w-full min-h-[46px] flex items-center justify-center gap-2 rounded-full glass-surface hover:bg-white text-[#18181B] font-medium tactile-press"
-            >
-              <LogOut className="w-4 h-4" />
-              <span>{ui.signOut}</span>
-            </button>
+            <div className="space-y-3">
+              {member.role === "leader" && onResetWorkshop && (
+                <section className="rounded-2xl bg-rose-500/[0.06] border border-rose-500/20 p-4 space-y-3">
+                  <div className="flex items-center gap-2 font-semibold text-rose-900">
+                    <ShieldAlert className="w-4 h-4 text-rose-600" />
+                    <span>{ui.resetWorkshopData}</span>
+                  </div>
+                  <p className="text-rose-800/80 leading-relaxed">
+                    {ui.resetWorkshopDesc}
+                  </p>
+                  {resetError && (
+                    <p className="text-rose-700 font-medium">{resetError}</p>
+                  )}
+                  {confirmingReset ? (
+                    <div className="space-y-2.5">
+                      <p className="font-semibold text-rose-900">{ui.resetConfirmPrompt}</p>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <button
+                          type="button"
+                          disabled={resetting}
+                          onClick={() => {
+                            setConfirmingReset(false);
+                            setResetError(null);
+                          }}
+                          className="min-h-[42px] flex items-center justify-center rounded-full glass-surface hover:bg-white text-[#18181B] font-medium tactile-press disabled:opacity-40"
+                        >
+                          {ui.cancel}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={resetting}
+                          onClick={() => void handleResetWorkshop()}
+                          className="min-h-[42px] flex items-center justify-center gap-1.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white font-semibold tactile-press disabled:opacity-40"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          {resetting ? ui.resetting : ui.confirmReset}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={resetting}
+                      onClick={() => {
+                        setResetError(null);
+                        setConfirmingReset(true);
+                      }}
+                      className="w-full min-h-[42px] flex items-center justify-center gap-1.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white font-semibold tactile-press disabled:opacity-40"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>{ui.resetWorkshopData}</span>
+                    </button>
+                  )}
+                </section>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  void onSignOut();
+                }}
+                className="w-full min-h-[46px] flex items-center justify-center gap-2 rounded-full glass-surface hover:bg-white text-[#18181B] font-medium tactile-press"
+              >
+                <LogOut className="w-4 h-4" />
+                <span>{ui.signOut}</span>
+              </button>
+            </div>
           )}
         </div>
       </div>

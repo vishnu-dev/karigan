@@ -47,6 +47,11 @@ export interface UiStrings {
   thinking: string;
   speaking: string;
   typeMessage: string;
+  resetWorkshopData: string;
+  resetWorkshopDesc: string;
+  resetConfirmPrompt: string;
+  confirmReset: string;
+  resetting: string;
 }
 
 const UI_STRINGS: Record<Lang, UiStrings> = {
@@ -97,6 +102,11 @@ const UI_STRINGS: Record<Lang, UiStrings> = {
     thinking: "Thinking...",
     speaking: "Speaking...",
     typeMessage: "Type a message...",
+    resetWorkshopData: "Reset Workshop Data",
+    resetWorkshopDesc: "Permanently deletes all orders, tasks, customers, and chat history. Your workshop and team roster stay intact.",
+    resetConfirmPrompt: "Are you sure? This cannot be undone.",
+    confirmReset: "Yes, Reset Everything",
+    resetting: "Resetting...",
   },
   hi: {
     appTagline: "कारीगरों के लिए वॉइस असिस्टेंट",
@@ -145,6 +155,11 @@ const UI_STRINGS: Record<Lang, UiStrings> = {
     thinking: "सोच रहा हूँ...",
     speaking: "बोल रहा हूँ...",
     typeMessage: "संदेश लिखें...",
+    resetWorkshopData: "वर्कशॉप डेटा रीसेट करें",
+    resetWorkshopDesc: "सभी ऑर्डर, कार्य, ग्राहक और चैट इतिहास स्थायी रूप से हट जाएँगे। आपकी वर्कशॉप और टीम बनी रहेगी।",
+    resetConfirmPrompt: "क्या आप सुनिश्चित हैं? इसे वापस नहीं लाया जा सकता।",
+    confirmReset: "हाँ, सब रीसेट करें",
+    resetting: "रीसेट हो रहा है...",
   },
   ta: {
     appTagline: "கைவினைஞர்களுக்கான குரல் உதவியாளர்",
@@ -193,6 +208,11 @@ const UI_STRINGS: Record<Lang, UiStrings> = {
     thinking: "சிந்திக்கிறது...",
     speaking: "பேசுகிறது...",
     typeMessage: "செய்தி எழுதுங்கள்...",
+    resetWorkshopData: "பட்டறை தரவை மீட்டமை",
+    resetWorkshopDesc: "அனைத்து ஆர்டர்கள், பணிகள், வாடிக்கையாளர்கள் மற்றும் அரட்டை வரலாறு நிரந்தரமாக நீக்கப்படும். உங்கள் பட்டறை மற்றும் குழு அப்படியே இருக்கும்.",
+    resetConfirmPrompt: "உறுதியாக உள்ளீர்களா? இதை மாற்ற முடியாது.",
+    confirmReset: "ஆம், அனைத்தையும் மீட்டமை",
+    resetting: "மீட்டமைக்கிறது...",
   },
   kn: {
     appTagline: "ಕುಶಲಕರ್ಮಿಗಳ ಧ್ವನಿ ಸಹಾಯಕ",
@@ -241,6 +261,11 @@ const UI_STRINGS: Record<Lang, UiStrings> = {
     thinking: "ಆಲೋಚಿಸುತ್ತಿದೆ...",
     speaking: "ಮಾತನಾಡುತ್ತಿದೆ...",
     typeMessage: "ಸಂದೇಶ ಬರೆಯಿರಿ...",
+    resetWorkshopData: "ವರ್ಕ್‌ಶಾಪ್ ಡೇಟಾ ರೀಸೆಟ್ ಮಾಡಿ",
+    resetWorkshopDesc: "ಎಲ್ಲಾ ಆರ್ಡರ್‌ಗಳು, ಕೆಲಸಗಳು, ಗ್ರಾಹಕರು ಮತ್ತು ಚಾಟ್ ಇತಿಹಾಸ ಶಾಶ್ವತವಾಗಿ ಅಳಿಸಲ್ಪಡುತ್ತವೆ. ನಿಮ್ಮ ವರ್ಕ್‌ಶಾಪ್ ಮತ್ತು ತಂಡ ಉಳಿಯುತ್ತದೆ.",
+    resetConfirmPrompt: "ಖಚಿತವಾಗಿದೆಯೇ? ಇದನ್ನು ಹಿಂತಿರುಗಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ.",
+    confirmReset: "ಹೌದು, ಎಲ್ಲವನ್ನೂ ರೀಸೆಟ್ ಮಾಡಿ",
+    resetting: "ರೀಸೆಟ್ ಆಗುತ್ತಿದೆ...",
   },
   te: {
     appTagline: "కళాకారుల కోసం వాయిస్ అసిస్టెంట్",
@@ -289,6 +314,11 @@ const UI_STRINGS: Record<Lang, UiStrings> = {
     thinking: "ఆలోచిస్తోంది...",
     speaking: "మాట్లాడుతోంది...",
     typeMessage: "సందేశం రాయండి...",
+    resetWorkshopData: "వర్క్‌షాప్ డేటా రీసెట్ చేయండి",
+    resetWorkshopDesc: "అన్ని ఆర్డర్లు, పనులు, కస్టమర్లు మరియు చాట్ హిస్టరీ శాశ్వతంగా తొలగించబడతాయి. మీ వర్క్‌షాప్ మరియు టీమ్ అలాగే ఉంటాయి.",
+    resetConfirmPrompt: "మీరు ఖచ్చితంగా ఉన్నారా? దీన్ని తిరిగి పొందలేము.",
+    confirmReset: "అవును, అన్నీ రీసెట్ చేయండి",
+    resetting: "రీసెట్ చేస్తోంది...",
   },
   ml: {
     appTagline: "കരകൗശല വിദഗ്ധർക്കുള്ള വോയ്‌സ് അസിസ്റ്റന്റ്",
@@ -337,6 +367,11 @@ const UI_STRINGS: Record<Lang, UiStrings> = {
     thinking: "ചിന്തിക്കുന്നു...",
     speaking: "സംസാരിക്കുന്നു...",
     typeMessage: "സന്ദേശം എഴുതുക...",
+    resetWorkshopData: "വർക്ക്ഷോപ്പ് ഡാറ്റ റീസെറ്റ് ചെയ്യുക",
+    resetWorkshopDesc: "എല്ലാ ഓർഡറുകളും ജോലികളും ഉപഭോക്താക്കളും ചാറ്റ് ചരിത്രവും സ്ഥിരമായി മായ്ക്കും. നിങ്ങളുടെ വർക്ക്ഷോപ്പും ടീമും നിലനിൽക്കും.",
+    resetConfirmPrompt: "ഉറപ്പാണോ? ഇത് തിരിച്ചെടുക്കാനാവില്ല.",
+    confirmReset: "അതെ, എല്ലാം റീസെറ്റ് ചെയ്യുക",
+    resetting: "റീസെറ്റ് ചെയ്യുന്നു...",
   },
 };
 

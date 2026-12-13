@@ -997,4 +997,39 @@ export class MemoryStore implements KariganStore {
     addOrd({ id: "ord-ud-101", workshop_id: "ws-decoration", customer_id: "cust-nair", code: "UD-101", trade: "decoration", product: "mandapam floral", specs: {}, measurements: [{ name: "width", value: 24, unit: "ft" }], materials: "fresh jasmine", quantity: 1, due_date: d(2), status: "Assigned", priority: "high" });
     addTsk({ id: "tsk-ud-101-1", order_id: "ord-ud-101", stage: "floral", assignee_member_id: "mem-anjali", assignee_team_id: null, due_date: d(2), status: "Pending" });
   }
+
+  async resetWorkshopData(workshopId: string, actorMemberId: string, now: Date = new Date()): Promise<void> {
+    const orderIds = new Set<string>();
+    for (const [id, order] of this.orders.entries()) {
+      if (order.workshop_id === workshopId) {
+        orderIds.add(id);
+        this.orders.delete(id);
+      }
+    }
+    for (const [id, task] of this.tasks.entries()) {
+      if (orderIds.has(task.order_id)) {
+        this.tasks.delete(id);
+      }
+    }
+    for (const [id, customer] of this.customers.entries()) {
+      if (customer.workshop_id === workshopId) {
+        this.customers.delete(id);
+      }
+    }
+    this.messages = this.messages.filter((m) => m.workshop_id !== workshopId);
+    for (const [memberId, pending] of this.pendingActions.entries()) {
+      if (pending.workshop_id === workshopId) {
+        this.pendingActions.delete(memberId);
+      }
+    }
+    this.events = this.events.filter((e) => e.workshop_id !== workshopId);
+
+    await this.recordEvent({
+      workshopId,
+      memberId: actorMemberId,
+      eventType: "workshop.reset",
+      payload: {},
+      now,
+    });
+  }
 }

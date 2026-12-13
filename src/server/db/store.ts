@@ -224,4 +224,7 @@ export interface KariganStore {
   buildWorkshopContext(workshopId: string, lang: Lang): Promise<WorkshopContext>;
   getWorkshopKeyterms(workshopId: string): Promise<string[]>;
   getWorkshopSummary(workshopId: string, period: "today" | "week", now?: Date): Promise<SummaryCardData>;
+
+  // Data Reset (clears orders, tasks, customers, messages, pending actions, and events for one workshop)
+  resetWorkshopData(workshopId: string, actorMemberId: string, now?: Date): Promise<void>;
 }

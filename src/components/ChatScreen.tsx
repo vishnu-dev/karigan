@@ -63,6 +63,7 @@ export function ChatScreen({
   onWorkshopUpdated,
   onMemberUpdated,
   onResetDemo,
+  onResetWorkshop,
   onExitDemo,
   onSignOut,
 }: {
@@ -76,6 +77,7 @@ export function ChatScreen({
   onWorkshopUpdated: (patch: Partial<WorkshopWithRoster>) => void;
   onMemberUpdated: (patch: Partial<Member>) => void;
   onResetDemo: () => Promise<void>;
+  onResetWorkshop: () => Promise<void>;
   onExitDemo: () => void;
   onSignOut: () => Promise<void>;
 }) {
@@ -885,7 +887,20 @@ export function ChatScreen({
           onToggleHandsFree={setHandsFree}
           onChangeSpeaker={setTtsSpeaker}
           onUnitChange={(u) => void handleUnitChange(u)}
-          onResetDemo={onResetDemo}
+          onResetDemo={async () => {
+            await onResetDemo();
+            setMessages([]);
+            setHasMore(false);
+            setNextCursor(null);
+            await loadMessages();
+          }}
+          onResetWorkshop={async () => {
+            await onResetWorkshop();
+            setMessages([]);
+            setHasMore(false);
+            setNextCursor(null);
+            await loadMessages();
+          }}
           onExitDemo={onExitDemo}
           onSignOut={onSignOut}
           onClose={() => setDrawer("none")}

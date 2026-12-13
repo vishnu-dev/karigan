@@ -131,6 +131,19 @@ export default function HomePage() {
     await loadBootstrap(demo);
   };
 
+  const handleResetWorkshop = async () => {
+    const res = await fetch("/api/reset", {
+      method: "POST",
+      headers: buildApiHeaders(null, { "Content-Type": "application/json" }),
+      body: JSON.stringify({ confirm: true }),
+    });
+    if (!res.ok) {
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new Error(data.error ?? "Failed to reset workshop data");
+    }
+    await loadBootstrap(null);
+  };
+
   const handleSignOut = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
     setDemo(null);
@@ -215,6 +228,7 @@ export default function HomePage() {
         )
       }
       onResetDemo={handleResetDemo}
+      onResetWorkshop={handleResetWorkshop}
       onExitDemo={handleExitDemo}
       onSignOut={handleSignOut}
     />
