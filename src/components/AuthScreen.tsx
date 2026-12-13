@@ -140,31 +140,43 @@ export function AuthScreen({
   };
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-[#faf7f2]">
-      <header className="sticky top-0 z-30 shrink-0 bg-gradient-to-br from-indigo-950 via-indigo-900 to-indigo-800 text-white px-5 pt-9 pb-7 rounded-b-3xl shadow-lg">
+    <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-[#09090B] text-[#F4F4F5] relative">
+      {/* Subtle ambient radial glow */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-72"
+        style={{
+          background:
+            "radial-gradient(ellipse 80% 60% at 50% 0%, rgba(56, 189, 248, 0.08) 0%, transparent 72%)",
+        }}
+      />
+
+      <header className="relative z-10 px-6 sm:px-8 pt-10 pb-6 shrink-0">
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-widest text-saffron-400">
+            <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-[#A1A1AA]">
               {ui.appTagline}
             </p>
-            <h1 className="text-3xl font-extrabold tracking-tight mt-0.5">Karigan</h1>
+            <h1 className="font-editorial text-4xl tracking-[-0.02em] text-[#F4F4F5] mt-1">
+              Karigan
+            </h1>
           </div>
-          <span className="px-2.5 py-1 rounded-full bg-white/12 text-[11px] font-semibold text-indigo-100 border border-white/15">
+          <span className="px-3 py-1 rounded-full glass-surface text-[11px] font-medium text-[#A1A1AA]">
             6 Languages
           </span>
         </div>
-        <p className="mt-2 text-xs text-indigo-200 leading-relaxed">{ui.signInSubtitle}</p>
+        <p className="mt-2.5 text-sm text-[#A1A1AA] leading-relaxed">{ui.signInSubtitle}</p>
 
-        <div className="mt-4 flex gap-1.5 overflow-x-auto pb-0.5">
+        <div className="mt-5 flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
           {(Object.keys(LANG_LABELS) as Lang[]).map((code) => (
             <button
               key={code}
               type="button"
               onClick={() => setLang(code)}
-              className={`px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 transition-colors ${
+              className={`px-3 py-1.5 rounded-full text-xs font-medium shrink-0 tactile-press border ${
                 lang === code
-                  ? "bg-saffron-600 text-white shadow-sm"
-                  : "bg-white/10 text-indigo-100 hover:bg-white/20"
+                  ? "bg-[#F4F4F5] text-[#09090B] border-[#F4F4F5]"
+                  : "bg-white/[0.03] text-[#A1A1AA] border-white/[0.08] hover:bg-white/[0.07] hover:text-[#F4F4F5]"
               }`}
             >
               {LANG_LABELS[code].native}
@@ -173,16 +185,16 @@ export function AuthScreen({
         </div>
       </header>
 
-      <main className="min-h-0 flex-1 overflow-y-auto px-5 py-6 flex flex-col justify-between gap-5">
-        <div className="space-y-4">
-          <section className="rounded-2xl bg-white border border-stone-200 p-5 shadow-sm space-y-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-900 flex items-center justify-center shrink-0">
-                {step === "phone" ? <Phone className="w-5 h-5" /> : <ShieldCheck className="w-5 h-5" />}
+      <main className="relative z-10 min-h-0 flex-1 overflow-y-auto px-6 sm:px-8 py-4 flex flex-col justify-between gap-6 no-scrollbar">
+        <div className="space-y-5">
+          <section className="rounded-3xl glass-surface p-6 space-y-5 animate-spring-up">
+            <div className="flex items-center gap-3.5">
+              <div className="w-10 h-10 rounded-full bg-white/[0.06] border border-white/[0.1] text-[#F4F4F5] flex items-center justify-center shrink-0">
+                {step === "phone" ? <Phone className="w-4 h-4" /> : <ShieldCheck className="w-4 h-4 text-sky-300" />}
               </div>
               <div>
-                <h2 className="font-bold text-base text-stone-900">{ui.signInTitle}</h2>
-                <p className="text-xs text-stone-500">
+                <h2 className="font-semibold text-base text-[#F4F4F5] tracking-tight">{ui.signInTitle}</h2>
+                <p className="text-xs text-[#A1A1AA]">
                   {step === "otp" && normalizedPhone
                     ? `OTP sent to ${normalizedPhone}`
                     : "Fast, passwordless sign-in for your workshop"}
@@ -191,13 +203,13 @@ export function AuthScreen({
             </div>
 
             {step === "phone" ? (
-              <form onSubmit={handleSendOtp} className="space-y-3.5">
+              <form onSubmit={handleSendOtp} className="space-y-4">
                 <div>
-                  <label className="block text-xs font-semibold text-stone-700 mb-1.5">
+                  <label className="block text-xs font-medium text-[#A1A1AA] mb-2">
                     {ui.phoneLabel}
                   </label>
-                  <div className="flex items-center rounded-xl border border-stone-300 bg-stone-50 focus-within:bg-white focus-within:border-indigo-600 focus-within:ring-2 focus-within:ring-indigo-600/15 overflow-hidden transition-all">
-                    <span className="px-3.5 py-3 text-sm font-bold text-stone-600 border-r border-stone-200 bg-stone-100/70">
+                  <div className="flex items-center rounded-2xl border border-white/[0.1] bg-white/[0.03] focus-within:bg-white/[0.05] focus-within:border-sky-400/50 overflow-hidden transition-colors">
+                    <span className="px-4 py-3.5 text-sm font-semibold text-[#A1A1AA] border-r border-white/[0.08]">
                       +91
                     </span>
                     <input
@@ -207,34 +219,34 @@ export function AuthScreen({
                       value={phoneInput}
                       onChange={(e) => setPhoneInput(e.target.value)}
                       placeholder="98400 12345"
-                      className="flex-1 px-3.5 py-3 text-sm font-medium bg-transparent focus:outline-none"
+                      className="flex-1 px-4 py-3.5 text-sm font-medium bg-transparent text-[#F4F4F5] placeholder:text-[#71717A] focus:outline-none"
                       disabled={busy}
                     />
                   </div>
                 </div>
                 {error && (
-                  <p className="text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+                  <p className="text-xs font-medium text-rose-200 bg-rose-500/10 border border-rose-500/25 rounded-2xl px-3.5 py-2.5">
                     {error}
                   </p>
                 )}
                 <button
                   type="submit"
                   disabled={busy}
-                  className="w-full min-h-[48px] flex items-center justify-center gap-2 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-white text-sm font-bold shadow-sm disabled:opacity-50 transition-colors"
+                  className="w-full min-h-[48px] flex items-center justify-center gap-2 rounded-full bg-[#F4F4F5] hover:bg-white text-[#09090B] text-sm font-semibold tactile-press disabled:opacity-40"
                 >
                   <span>{busy ? ui.sendingOtp : ui.sendOtp}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </form>
             ) : (
-              <form onSubmit={handleVerifyOtp} className="space-y-3.5">
+              <form onSubmit={handleVerifyOtp} className="space-y-4">
                 {otpHint && (
-                  <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900">
+                  <div className="rounded-2xl bg-amber-400/10 border border-amber-400/25 px-3.5 py-2.5 text-xs text-amber-200">
                     Test OTP mode: enter <strong>{otpHint}</strong>
                   </div>
                 )}
                 <div>
-                  <label className="block text-xs font-semibold text-stone-700 mb-1.5">
+                  <label className="block text-xs font-medium text-[#A1A1AA] mb-2">
                     {ui.otpLabel}
                   </label>
                   <input
@@ -245,19 +257,19 @@ export function AuthScreen({
                     value={otpInput}
                     onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, ""))}
                     placeholder="123456"
-                    className="w-full px-3.5 py-3 text-center tracking-[0.45em] text-lg font-bold rounded-xl border border-stone-300 bg-stone-50 focus:bg-white focus:border-indigo-600 focus:outline-none"
+                    className="w-full px-4 py-3.5 text-center tracking-[0.45em] text-lg font-semibold rounded-2xl border border-white/[0.1] bg-white/[0.03] text-[#F4F4F5] placeholder:text-[#71717A] focus:bg-white/[0.05] focus:border-sky-400/50 focus:outline-none"
                     disabled={busy}
                   />
                 </div>
                 {error && (
-                  <p className="text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+                  <p className="text-xs font-medium text-rose-200 bg-rose-500/10 border border-rose-500/25 rounded-2xl px-3.5 py-2.5">
                     {error}
                   </p>
                 )}
                 <button
                   type="submit"
                   disabled={busy}
-                  className="w-full min-h-[48px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm disabled:opacity-50 transition-colors"
+                  className="w-full min-h-[48px] rounded-full bg-emerald-400/20 hover:bg-emerald-400/30 border border-emerald-400/40 text-emerald-200 text-sm font-semibold tactile-press disabled:opacity-40"
                 >
                   {busy ? ui.verifyingOtp : ui.verifyOtp}
                 </button>
@@ -268,7 +280,7 @@ export function AuthScreen({
                     setOtpInput("");
                     setError(null);
                   }}
-                  className="w-full text-xs font-semibold text-indigo-800 hover:underline py-1"
+                  className="w-full text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5] py-1 transition-colors"
                 >
                   {ui.changeNumber}
                 </button>
@@ -277,28 +289,28 @@ export function AuthScreen({
           </section>
 
           {/* Workshop capabilities */}
-          <section className="grid grid-cols-3 gap-2 text-center">
-            <div className="rounded-2xl bg-white/80 border border-stone-200 p-3 space-y-1">
-              <Mic className="w-4 h-4 text-saffron-600 mx-auto" />
-              <div className="text-[11px] font-bold text-stone-800">Voice Orders</div>
-              <div className="text-[10px] text-stone-500">Speak naturally</div>
+          <section className="grid grid-cols-3 gap-2.5 text-center">
+            <div className="rounded-2xl glass-surface p-3.5 space-y-1.5">
+              <Mic className="w-4 h-4 text-sky-300 mx-auto" strokeWidth={1.75} />
+              <div className="text-[11px] font-medium text-[#F4F4F5]">Voice Orders</div>
+              <div className="text-[10px] text-[#71717A]">Speak naturally</div>
             </div>
-            <div className="rounded-2xl bg-white/80 border border-stone-200 p-3 space-y-1">
-              <Users className="w-4 h-4 text-indigo-800 mx-auto" />
-              <div className="text-[11px] font-bold text-stone-800">Team Tasks</div>
-              <div className="text-[10px] text-stone-500">Live progress</div>
+            <div className="rounded-2xl glass-surface p-3.5 space-y-1.5">
+              <Users className="w-4 h-4 text-[#E4E4E7] mx-auto" strokeWidth={1.75} />
+              <div className="text-[11px] font-medium text-[#F4F4F5]">Team Tasks</div>
+              <div className="text-[10px] text-[#71717A]">Live progress</div>
             </div>
-            <div className="rounded-2xl bg-white/80 border border-stone-200 p-3 space-y-1">
-              <MessageCircle className="w-4 h-4 text-emerald-700 mx-auto" />
-              <div className="text-[11px] font-bold text-stone-800">WhatsApp</div>
-              <div className="text-[10px] text-stone-500">1-tap updates</div>
+            <div className="rounded-2xl glass-surface p-3.5 space-y-1.5">
+              <MessageCircle className="w-4 h-4 text-emerald-300 mx-auto" strokeWidth={1.75} />
+              <div className="text-[11px] font-medium text-[#F4F4F5]">WhatsApp</div>
+              <div className="text-[10px] text-[#71717A]">1-tap updates</div>
             </div>
           </section>
         </div>
 
-        <footer className="text-center space-y-2 pb-2">
-          <div className="inline-flex items-center gap-1.5 text-[11px] text-stone-500">
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+        <footer className="text-center space-y-3 pb-4">
+          <div className="inline-flex items-center gap-1.5 text-[11px] text-[#71717A]">
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400/80" />
             <span>Tailoring · Carpentry · Masonry · Painting · Decoration</span>
           </div>
           {demoEnabled && (
@@ -306,7 +318,7 @@ export function AuthScreen({
               <button
                 type="button"
                 onClick={onStartDemo}
-                className="text-xs font-semibold text-indigo-800 hover:underline"
+                className="px-4 py-2 rounded-full glass-surface hover:bg-white/[0.08] text-xs font-medium text-sky-300 hover:text-sky-200 tactile-press"
               >
                 {ui.tryDemo}
               </button>

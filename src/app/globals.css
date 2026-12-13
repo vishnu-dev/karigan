@@ -1,42 +1,206 @@
 @import "tailwindcss";
 
+:root {
+  /* Core Canvas & Surfaces */
+  --bg-canvas: #09090b;
+  --bg-elevated: rgba(255, 255, 255, 0.04);
+  --bg-elevated-hover: rgba(255, 255, 255, 0.07);
+  --bg-elevated-strong: rgba(18, 18, 22, 0.88);
+  --border-hairline: rgba(255, 255, 255, 0.08);
+  --border-hairline-strong: rgba(255, 255, 255, 0.16);
+
+  /* Typography */
+  --text-primary: #f4f4f5;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+
+  /* Voice State Accents */
+  --voice-idle: #e4e4e7;
+  --voice-listening: #38bdf8;
+  --voice-amber: #f59e0b;
+  --voice-speaking: #34d399;
+
+  /* Motion */
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-spring: 420ms;
+  --duration-word: 180ms;
+}
+
 @theme {
-  --color-saffron-50: #fff7ed;
-  --color-saffron-100: #ffedd5;
-  --color-saffron-500: #f97316;
-  --color-saffron-600: #ea580c;
-  --color-saffron-700: #c2410c;
-  --color-indigo-900: #1e1b4b;
-  --color-indigo-800: #312e81;
-  --color-sand-50: #faf7f2;
-  --color-sand-100: #f3ede2;
-  --color-sand-200: #e5dccb;
+  --font-sans: var(--font-plus-jakarta), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-editorial: var(--font-newsreader), Georgia, Cambria, "Times New Roman", serif;
 }
 
 html,
 body {
-  background-color: #ece6db;
-  color: #1c1917;
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  color-scheme: dark;
 }
 
-/* Subtle pulse ring for active mic */
-@keyframes mic-pulse {
-  0% {
-    transform: scale(1);
-    opacity: 0.6;
-  }
-  70% {
-    transform: scale(1.35);
+/* Smoked Glass Surface Utility */
+.glass-surface {
+  background: var(--bg-elevated);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--border-hairline);
+}
+
+.glass-surface-strong {
+  background: var(--bg-elevated-strong);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid var(--border-hairline);
+}
+
+/* Editorial transcript typography */
+.font-editorial {
+  font-family: var(--font-editorial);
+}
+
+/* Subtle upward fade for streaming / new transcript lines */
+@keyframes word-fade-up {
+  from {
     opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-word-in {
+  animation: word-fade-up var(--duration-word) ease-out both;
+}
+
+/* Damped spring entrance for cards and modals */
+@keyframes spring-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-spring-up {
+  animation: spring-up var(--duration-spring) var(--ease-spring) both;
+}
+
+@keyframes sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-sheet-up {
+  animation: sheet-up 380ms var(--ease-spring) both;
+}
+
+/* Voice Orb organic states */
+@keyframes orb-breathe {
+  0%,
+  100% {
+    opacity: 0.62;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.035);
+  }
+}
+
+@keyframes orb-morph {
+  0% {
+    border-radius: 52% 48% 54% 46% / 48% 54% 46% 52%;
+    transform: rotate(0deg) scale(1);
+  }
+  33% {
+    border-radius: 46% 54% 48% 52% / 54% 46% 52% 48%;
+    transform: rotate(120deg) scale(1.04);
+  }
+  66% {
+    border-radius: 54% 46% 50% 50% / 46% 52% 48% 54%;
+    transform: rotate(240deg) scale(0.98);
   }
   100% {
-    transform: scale(1.35);
+    border-radius: 52% 48% 54% 46% / 48% 54% 46% 52%;
+    transform: rotate(360deg) scale(1);
+  }
+}
+
+@keyframes orb-ripple {
+  0% {
+    transform: scale(0.94);
+    opacity: 0.55;
+  }
+  100% {
+    transform: scale(1.55);
     opacity: 0;
   }
 }
 
-.animate-mic-pulse {
-  animation: mic-pulse 1.5s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+@keyframes speaking-cadence {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  25% {
+    transform: scale(1.08);
+  }
+  50% {
+    transform: scale(0.97);
+  }
+  75% {
+    transform: scale(1.11);
+  }
+}
+
+.animate-orb-breathe {
+  animation: orb-breathe 4.4s ease-in-out infinite;
+}
+
+.animate-orb-morph {
+  animation: orb-morph 6s ease-in-out infinite;
+}
+
+.animate-orb-ripple {
+  animation: orb-ripple 2.1s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.animate-speaking-cadence {
+  animation: speaking-cadence 1.3s ease-in-out infinite;
+}
+
+/* Tactile press & smooth scrollbar */
+.tactile-press {
+  transition:
+    transform 180ms var(--ease-spring),
+    background-color 200ms ease,
+    border-color 200ms ease,
+    opacity 200ms ease;
+}
+
+.tactile-press:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+/* Hide scrollbars cleanly where appropriate while preserving scroll */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }

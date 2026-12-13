@@ -68,70 +68,70 @@ export function OnboardingScreen({
   };
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-[#faf7f2]">
-      <header className="sticky top-0 z-30 shrink-0 bg-indigo-900 text-white px-5 pt-7 pb-5 rounded-b-3xl shadow-md">
+    <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-[#09090B] text-[#F4F4F5]">
+      <header className="sticky top-0 z-30 shrink-0 bg-[#09090B]/80 backdrop-blur-xl border-b border-white/[0.06] px-6 sm:px-8 pt-8 pb-5">
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-widest text-saffron-500">
+            <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-sky-400/90">
               Karigan Onboarding
             </p>
-            <h1 className="text-xl font-extrabold mt-0.5">{ui.createWorkshopTitle}</h1>
+            <h1 className="font-editorial text-2xl tracking-[-0.02em] mt-1">{ui.createWorkshopTitle}</h1>
           </div>
           <button
             type="button"
             onClick={() => void onSignOut()}
-            className="text-xs font-semibold text-indigo-200 hover:text-white underline"
+            className="text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors"
           >
             {ui.signOut}
           </button>
         </div>
-        <p className="mt-1.5 text-xs text-indigo-200">
+        <p className="mt-1.5 text-xs text-[#A1A1AA]">
           {ui.createWorkshopSubtitle} {phone ? `(${phone})` : ""}
         </p>
       </header>
 
-      <form onSubmit={handleSubmit} className="min-h-0 flex-1 overflow-y-auto px-4 py-5 space-y-4">
-        <section className="rounded-2xl bg-white border border-stone-200 p-4 space-y-3">
+      <form onSubmit={handleSubmit} className="min-h-0 flex-1 overflow-y-auto px-6 sm:px-8 py-6 space-y-5 no-scrollbar">
+        <section className="rounded-3xl glass-surface p-5 space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-stone-700 mb-1">{ui.leaderName}</label>
+            <label className="block text-xs font-medium text-[#A1A1AA] mb-1.5">{ui.leaderName}</label>
             <input
               type="text"
               required
               value={leaderName}
               onChange={(e) => setLeaderName(e.target.value)}
               placeholder="e.g., Murugan"
-              className="w-full px-3 py-2 text-sm rounded-xl border border-stone-300 bg-stone-50 focus:bg-white focus:border-indigo-600 focus:outline-none"
+              className="w-full px-3.5 py-2.5 text-sm rounded-2xl border border-white/[0.1] bg-white/[0.03] text-[#F4F4F5] placeholder:text-[#71717A] focus:bg-white/[0.05] focus:border-sky-400/50 focus:outline-none"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-stone-700 mb-1">{ui.workshopName}</label>
+            <label className="block text-xs font-medium text-[#A1A1AA] mb-1.5">{ui.workshopName}</label>
             <input
               type="text"
               required
               value={workshopName}
               onChange={(e) => setWorkshopName(e.target.value)}
               placeholder="e.g., Sri Murugan Tailors"
-              className="w-full px-3 py-2 text-sm rounded-xl border border-stone-300 bg-stone-50 focus:bg-white focus:border-indigo-600 focus:outline-none"
+              className="w-full px-3.5 py-2.5 text-sm rounded-2xl border border-white/[0.1] bg-white/[0.03] text-[#F4F4F5] placeholder:text-[#71717A] focus:bg-white/[0.05] focus:border-sky-400/50 focus:outline-none"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-stone-700 mb-1">{ui.city}</label>
+            <label className="block text-xs font-medium text-[#A1A1AA] mb-1.5">{ui.city}</label>
             <input
               type="text"
               required
               value={city}
               onChange={(e) => setCity(e.target.value)}
               placeholder="e.g., Chennai"
-              className="w-full px-3 py-2 text-sm rounded-xl border border-stone-300 bg-stone-50 focus:bg-white focus:border-indigo-600 focus:outline-none"
+              className="w-full px-3.5 py-2.5 text-sm rounded-2xl border border-white/[0.1] bg-white/[0.03] text-[#F4F4F5] placeholder:text-[#71717A] focus:bg-white/[0.05] focus:border-sky-400/50 focus:outline-none"
             />
           </div>
         </section>
 
-        <section className="rounded-2xl bg-white border border-stone-200 p-4 space-y-2.5">
-          <label className="block text-xs font-bold uppercase tracking-wider text-stone-500">
+        <section className="rounded-3xl glass-surface p-5 space-y-3">
+          <label className="block text-[11px] font-medium uppercase tracking-[0.14em] text-[#A1A1AA]">
             {ui.trade}
           </label>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-2.5">
             {TRADES.map((t) => {
               const Icon = t.icon;
               const active = trade === t.id;
@@ -143,10 +143,10 @@ export function OnboardingScreen({
                     setTrade(t.id);
                     setDefaultUnit(t.defaultUnit);
                   }}
-                  className={`flex items-center gap-2 px-3 py-2.5 rounded-xl border text-xs font-semibold transition-colors ${
+                  className={`flex items-center gap-2.5 px-3.5 py-3 rounded-2xl border text-xs font-medium tactile-press ${
                     active
-                      ? "bg-indigo-900 text-white border-indigo-900"
-                      : "bg-stone-50 text-stone-700 border-stone-200"
+                      ? "bg-[#F4F4F5] text-[#09090B] border-[#F4F4F5]"
+                      : "bg-white/[0.03] text-[#A1A1AA] border-white/[0.08] hover:bg-white/[0.06] hover:text-[#F4F4F5]"
                   }`}
                 >
                   <Icon className="w-4 h-4 shrink-0" />
@@ -157,21 +157,21 @@ export function OnboardingScreen({
           </div>
         </section>
 
-        <section className="rounded-2xl bg-white border border-stone-200 p-4 space-y-3">
+        <section className="rounded-3xl glass-surface p-5 space-y-4">
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-stone-500 mb-2">
+            <label className="block text-[11px] font-medium uppercase tracking-[0.14em] text-[#A1A1AA] mb-2.5">
               {ui.defaultLanguage}
             </label>
-            <div className="grid grid-cols-3 gap-1.5">
+            <div className="grid grid-cols-3 gap-2">
               {(Object.keys(LANG_LABELS) as Lang[]).map((code) => (
                 <button
                   key={code}
                   type="button"
                   onClick={() => setDefaultLanguage(code)}
-                  className={`py-2 px-1 rounded-xl border text-xs font-semibold ${
+                  className={`py-2.5 px-2 rounded-2xl border text-xs font-medium tactile-press ${
                     defaultLanguage === code
-                      ? "bg-indigo-900 text-white border-indigo-900"
-                      : "bg-stone-50 text-stone-700 border-stone-200"
+                      ? "bg-[#F4F4F5] text-[#09090B] border-[#F4F4F5]"
+                      : "bg-white/[0.03] text-[#A1A1AA] border-white/[0.08] hover:text-[#F4F4F5]"
                   }`}
                 >
                   {LANG_LABELS[code].native}
@@ -181,19 +181,19 @@ export function OnboardingScreen({
           </div>
 
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-stone-500 mb-2">
+            <label className="block text-[11px] font-medium uppercase tracking-[0.14em] text-[#A1A1AA] mb-2.5">
               {ui.defaultUnit}
             </label>
-            <div className="grid grid-cols-5 gap-1.5">
+            <div className="grid grid-cols-5 gap-2">
               {(["in", "cm", "ft", "m", "mm"] as MeasurementUnit[]).map((u) => (
                 <button
                   key={u}
                   type="button"
                   onClick={() => setDefaultUnit(u)}
-                  className={`py-2 rounded-xl border text-xs font-bold ${
+                  className={`py-2.5 rounded-2xl border text-xs font-semibold tactile-press ${
                     defaultUnit === u
-                      ? "bg-indigo-900 text-white border-indigo-900"
-                      : "bg-stone-50 text-stone-700 border-stone-200"
+                      ? "bg-[#F4F4F5] text-[#09090B] border-[#F4F4F5]"
+                      : "bg-white/[0.03] text-[#A1A1AA] border-white/[0.08] hover:text-[#F4F4F5]"
                   }`}
                 >
                   {u}
@@ -203,15 +203,15 @@ export function OnboardingScreen({
           </div>
         </section>
 
-        {error && <p className="text-xs font-semibold text-rose-700 px-1">{error}</p>}
+        {error && <p className="text-xs font-medium text-rose-300 px-1">{error}</p>}
 
         <button
           type="submit"
           disabled={busy}
-          className="w-full min-h-[48px] flex items-center justify-center gap-2 rounded-2xl bg-saffron-600 hover:bg-saffron-700 text-white text-sm font-bold shadow-md disabled:opacity-50"
+          className="w-full min-h-[50px] flex items-center justify-center gap-2 rounded-full bg-sky-400/20 hover:bg-sky-400/30 border border-sky-400/40 text-sky-200 text-sm font-semibold tactile-press disabled:opacity-40"
         >
           <CheckCircle2 className="w-4 h-4" />
-          <span>{busy ? "Creating..." : ui.createWorkshopCta}</span>
+          <span>{busy ? "Creating…" : ui.createWorkshopCta}</span>
         </button>
       </form>
     </div>

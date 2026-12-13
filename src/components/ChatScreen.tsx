@@ -5,17 +5,13 @@ import {
   ArrowLeftRight,
   ClipboardList,
   Keyboard,
-  Mic,
-  MicOff,
   PlayCircle,
   Radio,
   Send,
   Settings,
   Sparkles,
-  Square,
   UserCheck,
   Users,
-  Volume2,
   WifiOff,
 } from "lucide-react";
 import { buildApiHeaders, type DemoContextHeaders } from "@/client/api";
@@ -40,6 +36,7 @@ import { OrdersDrawer } from "./OrdersDrawer";
 import type { WorkshopWithRoster } from "./PersonaPicker";
 import { SettingsModal } from "./SettingsModal";
 import { TeamDrawer } from "./TeamDrawer";
+import { VoiceOrb } from "./VoiceOrb";
 
 export interface HealthInfo {
   status?: "ok" | "degraded";
@@ -458,6 +455,15 @@ export function ChatScreen({
     return -1;
   })();
 
+  const lastUserIdx = (() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].role === "user") return i;
+    }
+    return -1;
+  })();
+
+  const activeTurnFloor = Math.max(lastAssistantIdx, lastUserIdx) - 1;
+
   const quickPrompts =
     member.role === "leader"
       ? [
@@ -467,49 +473,76 @@ export function ChatScreen({
         ]
       : ["What's my next task?", "Cutting completed", "Stitching started"];
 
+  const orbLabel =
+    phase === "listening"
+      ? ui.listening
+      : phase === "thinking"
+        ? ui.thinking
+        : phase === "speaking"
+          ? ui.speaking
+          : ui.tapToSpeak;
+
   return (
-    <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-[#faf7f2] relative">
+    <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-[#09090B] text-[#F4F4F5] relative">
+      {/* Subtle ambient canvas glow behind lower-center voice focal point */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-80 transition-opacity duration-700"
+        style={{
+          background:
+            phase === "listening"
+              ? "radial-gradient(ellipse 70% 55% at 50% 92%, rgba(56, 189, 248, 0.12) 0%, transparent 72%)"
+              : phase === "thinking"
+                ? "radial-gradient(ellipse 70% 55% at 50% 92%, rgba(228, 228, 231, 0.08) 0%, transparent 72%)"
+                : phase === "speaking"
+                  ? "radial-gradient(ellipse 70% 55% at 50% 92%, rgba(52, 211, 153, 0.10) 0%, transparent 72%)"
+                  : "radial-gradient(ellipse 70% 55% at 50% 92%, rgba(228, 228, 231, 0.04) 0%, transparent 72%)",
+        }}
+      />
+
       {/* Offline banner */}
       {!online && (
-        <div className="bg-rose-700 text-white px-3 py-1.5 text-[11px] font-semibold flex items-center justify-center gap-1.5 shrink-0">
-          <WifiOff className="w-3.5 h-3.5" />
+        <div className="relative z-30 bg-rose-500/15 border-b border-rose-500/25 text-rose-200 px-5 py-2 text-[11px] font-medium flex items-center justify-center gap-2 shrink-0 backdrop-blur-md">
+          <WifiOff className="w-3.5 h-3.5 text-rose-400" />
           <span>{ui.offlineBanner}</span>
         </div>
       )}
 
       {/* Demo Sandbox banner */}
       {isDemo && (
-        <div className="bg-amber-100 border-b border-amber-300 px-3 py-1.5 text-[11px] text-amber-950 flex items-center justify-between shrink-0">
-          <span className="font-semibold">{ui.demoBanner}</span>
+        <div className="relative z-30 bg-amber-500/10 border-b border-amber-500/20 px-5 py-2 text-[11px] text-amber-200/90 flex items-center justify-between shrink-0 backdrop-blur-md">
+          <span className="font-medium tracking-wide">{ui.demoBanner}</span>
           <button
             type="button"
             onClick={onExitDemo}
-            className="font-bold underline text-indigo-900"
+            className="font-semibold text-amber-300 hover:text-amber-100 transition-colors"
           >
             {ui.exitDemo}
           </button>
         </div>
       )}
 
-      {/* Top Bar */}
-      <header className="sticky top-0 z-30 bg-indigo-900 text-white px-3.5 pt-3.5 pb-3 shadow-md shrink-0">
-        <div className="flex items-center justify-between gap-2">
+      {/* Minimal Translucent Top Bar */}
+      <header className="sticky top-0 z-30 bg-[#09090B]/75 backdrop-blur-xl border-b border-white/[0.06] px-5 sm:px-7 pt-4 pb-3.5 shrink-0">
+        <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <h1 className="font-extrabold text-base tracking-tight truncate">{workshop.name}</h1>
-              <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-white/15 text-indigo-100 shrink-0">
+            <div className="flex items-center gap-2">
+              <h1 className="font-semibold text-[15px] tracking-tight text-[#F4F4F5] truncate">
+                {workshop.name}
+              </h1>
+              <span className="text-[10px] font-medium uppercase tracking-[0.12em] px-2 py-0.5 rounded-full bg-white/[0.05] border border-white/[0.08] text-[#A1A1AA] shrink-0">
                 {member.role}
               </span>
             </div>
-            <div className="flex items-center gap-2 text-xs text-indigo-200 mt-0.5">
-              <span className="font-semibold text-white">{member.name}</span>
+            <div className="flex items-center gap-2 text-xs text-[#A1A1AA] mt-0.5">
+              <span className="text-[#F4F4F5]/90 font-medium">{member.name}</span>
               {isDemo && onSwitchSpeaker && (
                 <>
-                  <span>·</span>
+                  <span className="text-white/20">·</span>
                   <button
                     type="button"
                     onClick={onSwitchSpeaker}
-                    className="inline-flex items-center gap-1 text-saffron-500 hover:text-amber-300 font-semibold"
+                    className="inline-flex items-center gap-1 text-sky-400 hover:text-sky-300 font-medium transition-colors"
                   >
                     <ArrowLeftRight className="w-3 h-3" />
                     Switch
@@ -519,15 +552,15 @@ export function ChatScreen({
             </div>
           </div>
 
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <select
               aria-label="Language"
               value={member.language}
               onChange={(e) => void handleLangChange(e.target.value as Lang)}
-              className="rounded-lg bg-white/15 text-white text-xs font-semibold px-2 py-1.5 border border-white/20 focus:outline-none"
+              className="rounded-full bg-white/[0.04] hover:bg-white/[0.08] text-[#F4F4F5] text-xs font-medium px-3 py-1.5 border border-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60 transition-colors cursor-pointer"
             >
               {(Object.keys(LANG_LABELS) as Lang[]).map((code) => (
-                <option key={code} value={code} className="text-stone-900">
+                <option key={code} value={code} className="bg-[#121216] text-[#F4F4F5]">
                   {LANG_LABELS[code].native}
                 </option>
               ))}
@@ -535,7 +568,7 @@ export function ChatScreen({
             <button
               type="button"
               onClick={() => setDrawer("settings")}
-              className="p-2 rounded-lg hover:bg-white/15 transition-colors"
+              className="w-9 h-9 rounded-full bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-[#A1A1AA] hover:text-[#F4F4F5] flex items-center justify-center tactile-press focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
               aria-label={ui.settings}
             >
               <Settings className="w-4 h-4" />
@@ -543,58 +576,58 @@ export function ChatScreen({
           </div>
         </div>
 
-        {/* Action pills */}
-        <div className="mt-2.5 flex items-center gap-1.5 overflow-x-auto pb-0.5">
+        {/* Lightweight Secondary Navigation Pills */}
+        <div className="mt-3 flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
           <button
             type="button"
             onClick={() => setDrawer("orders")}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/12 hover:bg-white/20 text-[11px] font-semibold shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.06] text-[11px] font-medium text-[#A1A1AA] hover:text-[#F4F4F5] shrink-0 tactile-press"
           >
-            <ClipboardList className="w-3.5 h-3.5" />
+            <ClipboardList className="w-3.5 h-3.5 opacity-75" />
             {ui.orders}
           </button>
           <button
             type="button"
             onClick={() => setDrawer("team")}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/12 hover:bg-white/20 text-[11px] font-semibold shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.06] text-[11px] font-medium text-[#A1A1AA] hover:text-[#F4F4F5] shrink-0 tactile-press"
           >
-            <Users className="w-3.5 h-3.5" />
+            <Users className="w-3.5 h-3.5 opacity-75" />
             {ui.team}
           </button>
           <button
             type="button"
             onClick={() => setDrawer("customers")}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/12 hover:bg-white/20 text-[11px] font-semibold shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.06] text-[11px] font-medium text-[#A1A1AA] hover:text-[#F4F4F5] shrink-0 tactile-press"
           >
-            <UserCheck className="w-3.5 h-3.5" />
+            <UserCheck className="w-3.5 h-3.5 opacity-75" />
             {ui.customers}
           </button>
           {health.liveEnabled && (
             <button
               type="button"
               onClick={() => void handleToggleLive()}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-medium shrink-0 tactile-press border ${
                 liveActive
-                  ? "bg-rose-500 text-white animate-pulse"
-                  : "bg-emerald-500/25 hover:bg-emerald-500/35 text-emerald-100 border border-emerald-400/30"
+                  ? "bg-rose-500/20 border-rose-400/40 text-rose-200"
+                  : "bg-emerald-500/10 hover:bg-emerald-500/20 border-emerald-400/25 text-emerald-300"
               }`}
             >
               <Sparkles className="w-3.5 h-3.5" />
-              {liveActive ? "Live On (Tap to Stop)" : "Live Voice"}
+              {liveActive ? "Live On (Stop)" : "Live Voice"}
             </button>
           )}
           {isDemo && (
             <button
               type="button"
               onClick={() => setDrawer("demo")}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-saffron-600 hover:bg-saffron-700 text-white text-[11px] font-bold shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 text-amber-200 text-[11px] font-medium shrink-0 tactile-press"
             >
               <PlayCircle className="w-3.5 h-3.5" />
               Demo Journey
             </button>
           )}
           {handsFree && (
-            <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-emerald-500/25 text-emerald-200 text-[10px] font-bold shrink-0">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-500/15 border border-sky-400/25 text-sky-300 text-[10px] font-medium shrink-0">
               <Radio className="w-3 h-3 animate-pulse" />
               Hands-Free
             </span>
@@ -604,121 +637,172 @@ export function ChatScreen({
 
       {/* Notice / Error banners */}
       {notice && (
-        <div className="bg-amber-50 border-b border-amber-200 px-3.5 py-2 text-xs text-amber-900 flex items-center justify-between gap-2">
+        <div className="relative z-20 mx-5 sm:mx-7 mt-3 rounded-2xl glass-surface px-4 py-2.5 text-xs text-amber-200/90 flex items-center justify-between gap-3 animate-spring-up">
           <span>{notice}</span>
-          <button type="button" onClick={() => setNotice(null)} className="font-bold text-amber-700">
+          <button
+            type="button"
+            onClick={() => setNotice(null)}
+            className="text-amber-300/80 hover:text-amber-100 text-sm leading-none px-1"
+            aria-label="Dismiss notice"
+          >
             ×
           </button>
         </div>
       )}
       {errorMsg && (
-        <div className="bg-rose-50 border-b border-rose-200 px-3.5 py-2 text-xs text-rose-900 flex items-center justify-between gap-2">
+        <div className="relative z-20 mx-5 sm:mx-7 mt-3 rounded-2xl bg-rose-500/10 border border-rose-500/25 backdrop-blur-xl px-4 py-2.5 text-xs text-rose-200 flex items-center justify-between gap-3 animate-spring-up">
           <span>{errorMsg}</span>
-          <button type="button" onClick={() => setErrorMsg(null)} className="font-bold text-rose-700">
+          <button
+            type="button"
+            onClick={() => setErrorMsg(null)}
+            className="text-rose-300/80 hover:text-rose-100 text-sm leading-none px-1"
+            aria-label="Dismiss error"
+          >
             ×
           </button>
         </div>
       )}
 
-      {/* Conversation Feed */}
-      <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 py-4 space-y-3">
+      {/* Open Editorial Conversation Canvas */}
+      <main className="relative z-10 min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 sm:px-8 py-8 space-y-8 no-scrollbar">
         {hasMore && (
-          <div className="text-center">
+          <div className="text-center pb-2">
             <button
               type="button"
               disabled={loadingOlder}
               onClick={() => void handleLoadOlder()}
-              className="px-3 py-1.5 rounded-full bg-white border border-stone-200 text-xs font-semibold text-indigo-900 hover:bg-stone-50 disabled:opacity-50"
+              className="px-4 py-1.5 rounded-full glass-surface hover:bg-white/[0.08] text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5] disabled:opacity-40 tactile-press"
             >
-              {loadingOlder ? "Loading..." : ui.loadOlder}
+              {loadingOlder ? "Loading…" : ui.loadOlder}
             </button>
           </div>
         )}
 
-        {messages.length === 0 && (
-          <div className="rounded-2xl bg-white border border-stone-200 p-4 text-center space-y-3">
-            <p className="text-sm font-bold text-indigo-950">
-              Namaste {member.name}! Tap the mic and speak in {LANG_LABELS[member.language].name}.
-            </p>
-            <p className="text-xs text-stone-500">Or try one of these:</p>
-            <div className="flex flex-col gap-1.5">
-              {quickPrompts.map((qp) => (
-                <button
-                  key={qp}
-                  type="button"
-                  disabled={phase === "thinking"}
-                  onClick={() => void sendUtterance(qp, { engine: "quick", autoSpeak: false })}
-                  className="text-left text-xs px-3 py-2 rounded-xl bg-stone-50 hover:bg-indigo-50 border border-stone-200 text-stone-700 font-medium transition-colors disabled:opacity-50"
-                >
-                  &ldquo;{qp}&rdquo;
-                </button>
-              ))}
+        {messages.length === 0 && !interim && (
+          <div className="pt-8 pb-6 max-w-lg mx-auto space-y-8 animate-spring-up">
+            <div className="space-y-3">
+              <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-[#A1A1AA]">
+                {LANG_LABELS[member.language].name} · Ready
+              </p>
+              <h2 className="font-editorial text-3xl sm:text-[2.25rem] leading-[1.25] tracking-[-0.02em] text-[#F4F4F5]">
+                Namaste, {member.name}. Tap the orb and speak naturally.
+              </h2>
+            </div>
+
+            <div className="space-y-2.5">
+              <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#71717A]">
+                Or try saying
+              </p>
+              <div className="flex flex-col gap-2">
+                {quickPrompts.map((qp) => (
+                  <button
+                    key={qp}
+                    type="button"
+                    disabled={phase === "thinking"}
+                    onClick={() => void sendUtterance(qp, { engine: "quick", autoSpeak: false })}
+                    className="text-left text-sm px-4 py-3 rounded-2xl glass-surface hover:bg-white/[0.07] hover:border-white/[0.14] text-[#F4F4F5]/90 font-normal transition-all disabled:opacity-40 tactile-press"
+                  >
+                    <span className="font-editorial italic text-base text-[#F4F4F5]">
+                      &ldquo;{qp}&rdquo;
+                    </span>
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         )}
 
-        {messages.map((m, idx) =>
-          m.role === "user" ? (
-            <UserBubble
-              key={m.id}
-              message={m}
-              onEditResend={(txt) => {
-                setTextOpen(true);
-                setDraftText(txt);
-              }}
-            />
-          ) : (
-            <AssistantBubble
-              key={m.id}
-              message={m}
-              isLatest={idx === lastAssistantIdx}
-              busy={phase === "thinking"}
-              workshopName={workshop.name}
-              onReplay={handleReplay}
-              onQuickSend={(txt) => void sendUtterance(txt, { engine: "tap", autoSpeak: false })}
-              onEditDraft={() => {
-                setTextOpen(true);
-                setDraftText("Change ");
-              }}
-            />
-          ),
-        )}
+        <div className="space-y-7">
+          {messages.map((m, idx) => {
+            const isDimmed = idx < activeTurnFloor && !interim;
+            return (
+              <div
+                key={m.id}
+                className={`transition-opacity duration-500 ease-out ${
+                  isDimmed ? "opacity-45 hover:opacity-90" : "opacity-100"
+                }`}
+              >
+                {m.role === "user" ? (
+                  <UserBubble
+                    message={m}
+                    isLatest={idx === lastUserIdx && !interim}
+                    onEditResend={(txt) => {
+                      setTextOpen(true);
+                      setDraftText(txt);
+                    }}
+                  />
+                ) : (
+                  <AssistantBubble
+                    message={m}
+                    isLatest={idx === lastAssistantIdx}
+                    busy={phase === "thinking"}
+                    workshopName={workshop.name}
+                    onReplay={handleReplay}
+                    onQuickSend={(txt) => void sendUtterance(txt, { engine: "tap", autoSpeak: false })}
+                    onEditDraft={() => {
+                      setTextOpen(true);
+                      setDraftText("Change ");
+                    }}
+                  />
+                )}
+              </div>
+            );
+          })}
+        </div>
 
+        {/* Live Spoken User Transcript (Borderless Editorial Display) */}
         {interim && (
-          <div className="flex justify-end">
-            <div className="max-w-[80%] rounded-2xl bg-indigo-900/60 text-indigo-100 px-3.5 py-2 text-sm italic">
-              {interim}…
+          <div className="pt-2 animate-word-in">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="w-2 h-2 rounded-full bg-sky-400 animate-pulse" />
+              <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-sky-400">
+                Listening
+              </span>
             </div>
+            <p className="font-editorial text-[1.65rem] sm:text-[2.15rem] leading-[1.3] tracking-[-0.02em] text-[#F4F4F5]">
+              {interim}
+              <span className="inline-block w-1.5 h-5 ml-1.5 align-middle bg-sky-400/70 animate-pulse rounded-full" />
+            </p>
           </div>
         )}
 
+        {/* Thinking / Processing Editorial State */}
         {phase === "thinking" && (
-          <div className="flex justify-start">
-            <div className="rounded-2xl bg-white border border-stone-200 px-3.5 py-2.5 text-xs text-stone-500 flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-saffron-500 animate-bounce" />
-              <span>{ui.thinking}</span>
-            </div>
+          <div className="pt-2 flex items-center gap-3 animate-word-in">
+            <span
+              className="w-2.5 h-2.5 rounded-full animate-orb-morph"
+              style={{
+                background:
+                  "conic-gradient(from 45deg, #E4E4E7, #38BDF8, #F59E0B, #E4E4E7)",
+              }}
+            />
+            <span className="font-editorial italic text-lg text-[#A1A1AA]">
+              {ui.thinking}
+            </span>
           </div>
         )}
 
-        <div ref={feedEndRef} />
+        <div ref={feedEndRef} className="h-4" />
       </main>
 
-      {/* Bottom Voice Dock */}
-      <footer className="bg-white border-t border-stone-200 px-3.5 pt-2.5 pb-4 shrink-0">
+      {/* Floating Lower-Center Voice Dock */}
+      <footer className="relative z-20 bg-gradient-to-t from-[#09090B] via-[#09090B]/95 to-transparent px-5 sm:px-8 pt-6 pb-6 shrink-0">
         {textOpen && (
-          <form onSubmit={handleSubmitText} className="mb-2.5 flex items-center gap-2">
+          <form
+            onSubmit={handleSubmitText}
+            className="mb-5 flex items-center gap-2 max-w-xl mx-auto animate-spring-up"
+          >
             <input
               type="text"
               value={draftText}
               onChange={(e) => setDraftText(e.target.value)}
               placeholder={ui.typeMessage}
-              className="flex-1 px-3.5 py-2.5 text-sm rounded-2xl border border-stone-300 bg-stone-50 focus:bg-white focus:outline-none focus:border-indigo-600"
+              className="flex-1 px-4 py-3 text-sm rounded-full glass-surface text-[#F4F4F5] placeholder:text-[#71717A] focus:outline-none focus:border-white/25 transition-colors"
             />
             <button
               type="submit"
               disabled={!draftText.trim() || phase === "thinking"}
-              className="min-w-[44px] min-h-[44px] rounded-2xl bg-indigo-900 hover:bg-indigo-800 text-white flex items-center justify-center disabled:opacity-40"
+              className="min-w-[44px] min-h-[44px] rounded-full bg-[#F4F4F5] hover:bg-white text-[#09090B] flex items-center justify-center disabled:opacity-30 tactile-press focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
               aria-label="Send"
             >
               <Send className="w-4 h-4" />
@@ -726,71 +810,41 @@ export function ChatScreen({
           </form>
         )}
 
-        <div className="flex items-center justify-between gap-3">
+        <div className="max-w-md mx-auto flex items-center justify-between gap-4">
           <button
             type="button"
             onClick={() => setTextOpen((v) => !v)}
-            className={`min-w-[44px] min-h-[44px] rounded-2xl border flex items-center justify-center transition-colors ${
+            className={`min-w-[46px] min-h-[46px] rounded-full border flex items-center justify-center tactile-press focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60 ${
               textOpen
-                ? "bg-indigo-50 border-indigo-300 text-indigo-900"
-                : "bg-stone-50 border-stone-200 text-stone-600"
+                ? "bg-white/15 border-white/25 text-[#F4F4F5]"
+                : "bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.08] text-[#A1A1AA] hover:text-[#F4F4F5]"
             }`}
             aria-label="Toggle keyboard"
           >
-            <Keyboard className="w-5 h-5" />
+            <Keyboard className="w-4 h-4" strokeWidth={1.75} />
           </button>
 
-          {/* Primary 72px Voice Orb */}
-          <div className="flex flex-col items-center">
-            <button
-              type="button"
-              onClick={handleMicTap}
-              disabled={phase === "thinking"}
-              style={{
-                transform: phase === "listening" ? `scale(${1 + level * 0.14})` : undefined,
-              }}
-              className={`w-[72px] h-[72px] rounded-full flex items-center justify-center text-white shadow-lg transition-all disabled:opacity-50 ${
-                phase === "listening"
-                  ? "bg-rose-600 ring-8 ring-rose-500/25"
-                  : phase === "speaking"
-                    ? "bg-emerald-600 ring-8 ring-emerald-500/25"
-                    : "bg-saffron-600 hover:bg-saffron-700"
-              }`}
-              aria-label={phase === "listening" ? "Stop listening" : ui.tapToSpeak}
-            >
-              {phase === "listening" ? (
-                <Square className="w-6 h-6 fill-current" />
-              ) : phase === "speaking" ? (
-                <Volume2 className="w-7 h-7 animate-pulse" />
-              ) : !online ? (
-                <MicOff className="w-7 h-7" />
-              ) : (
-                <Mic className="w-7 h-7" />
-              )}
-            </button>
-            <span className="mt-1 text-[11px] font-semibold text-stone-500">
-              {phase === "listening"
-                ? ui.listening
-                : phase === "thinking"
-                  ? ui.thinking
-                  : phase === "speaking"
-                    ? ui.speaking
-                    : ui.tapToSpeak}
-            </span>
-          </div>
+          <VoiceOrb
+            phase={phase}
+            level={level}
+            online={online}
+            label={orbLabel}
+            ariaLabel={phase === "listening" ? "Stop listening" : ui.tapToSpeak}
+            onTap={handleMicTap}
+          />
 
           <button
             type="button"
             onClick={() => setHandsFree((v) => !v)}
-            className={`min-w-[44px] min-h-[44px] rounded-2xl border flex items-center justify-center transition-colors ${
+            className={`min-w-[46px] min-h-[46px] rounded-full border flex items-center justify-center tactile-press focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60 ${
               handsFree
-                ? "bg-emerald-50 border-emerald-400 text-emerald-800"
-                : "bg-stone-50 border-stone-200 text-stone-600"
+                ? "bg-sky-400/15 border-sky-400/40 text-sky-300 shadow-[0_0_20px_rgba(56,189,248,0.18)]"
+                : "bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.08] text-[#A1A1AA] hover:text-[#F4F4F5]"
             }`}
             aria-label="Toggle hands-free loop"
             title="Hands-free loop"
           >
-            <Radio className="w-5 h-5" />
+            <Radio className="w-4 h-4" strokeWidth={1.75} />
           </button>
         </div>
       </footer>
