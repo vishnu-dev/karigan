@@ -176,4 +176,38 @@ describe("parseWithRules", () => {
     const kn = parseWithRules("ಕನ್ನಡದಲ್ಲಿ ಮಾತಾಡು", tailoringCtx, FIXED_NOW);
     expect(kn).toEqual({ kind: "switch_language", language: "kn" });
   });
+
+  it("classifies out-of-scope utterances as out_of_scope instead of workshop intents", () => {
+    const outOfScopeUtterances = [
+      "What's the weather today?",
+      "Tell me a joke",
+      "Order a pizza for me",
+      "Book a flight to Delhi",
+      "Is the cricket match over?",
+      "Who is the prime minister of India?",
+      "Write Python code to sort a list",
+      "What is the gold rate today?",
+      "I have a fever, suggest medicine",
+      "आज का मौसम कैसा है?",
+      "இன்னைக்கு வானிலை எப்படி இருக்கு?",
+    ];
+    for (const u of outOfScopeUtterances) {
+      const intent = parseWithRules(u, tailoringCtx, FIXED_NOW);
+      expect(intent.kind, `Expected out_of_scope for: ${u}`).toBe("out_of_scope");
+    }
+  });
+
+  it("does not misclassify workshop utterances containing weather words as out_of_scope", () => {
+    const intent = parseWithRules(
+      "Exterior painting is pending because of rain",
+      paintingCtx,
+      FIXED_NOW,
+    );
+    expect(intent.kind).toBe("update_progress");
+  });
+
+  it("does not falsely trigger create_order on non-workshop sentences with generic verbs", () => {
+    const intent = parseWithRules("What is the new score?", tailoringCtx, FIXED_NOW);
+    expect(intent.kind).not.toBe("create_order");
+  });
 });

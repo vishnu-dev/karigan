@@ -18,6 +18,7 @@ export interface Phrases {
   languageSwitched: (langName: string) => string;
   leaderOnlyAction: string;
   helpText: string;
+  outOfScopeText: string;
   unknownText: string;
   forLabel: string;
   dueLabel: string;
@@ -48,6 +49,7 @@ const TEMPLATES: Record<Lang, Phrases> = {
     languageSwitched: (langName) => `Switched to ${langName}. I will reply in ${langName} now.`,
     leaderOnlyAction: "Only the workshop leader can create orders, assign tasks, mark deliveries, or view full workshop summaries. You can ask for your tasks or update your progress.",
     helpText: "You can create orders, assign tasks to workers or teams, ask 'what's next for me?', report progress, or ask for today's or this week's summary.",
+    outOfScopeText: "I can only help with workshop tasks like creating orders, assigning work, checking tasks, updating progress, and summaries. Try asking about your workshop orders or tasks.",
     unknownText: "I didn't quite catch that. Try saying a new order, assigning a task, asking for your work, or asking for a summary.",
     forLabel: "for",
     dueLabel: "due",
@@ -79,6 +81,7 @@ const TEMPLATES: Record<Lang, Phrases> = {
     languageSwitched: (langName) => `${langName} மொழிக்கு மாற்றப்பட்டது.`,
     leaderOnlyAction: "புதிய ஆர்டர், வேலை ஒதுக்கீடு, டெலிவரி மற்றும் முழு சுருக்கம் ஆகியவை உரிமையாளருக்கு மட்டுமே. உங்கள் வேலைகளைப் பார்க்கலாம் அல்லது நிலையைப் புதுப்பிக்கலாம்.",
     helpText: "புதிய ஆர்டர் போடலாம், வேலை கொடுக்கலாம், 'எனக்கு என்ன வேலை?' என்று கேட்கலாம், அல்லது வார சுருக்கம் கேட்கலாம்.",
+    outOfScopeText: "நான் ஆர்டர்கள், வேலை ஒதுக்கீடு, உங்கள் வேலைகள், நிலை புதுப்பிப்பு மற்றும் சுருக்கம் போன்ற ஒர்க்ஷாப் பணிகளுக்கு மட்டுமே உதவ முடியும். உங்கள் ஒர்க்ஷாப் வேலைகளைப் பற்றி கேளுங்கள்.",
     unknownText: "புரியவில்லை. புதிய ஆர்டர், வேலை ஒதுக்கீடு, அல்லது சுருக்கம் பற்றிச் சொல்லுங்கள்.",
     forLabel: "வாடிக்கையாளர்",
     dueLabel: "தேதி",
@@ -110,6 +113,7 @@ const TEMPLATES: Record<Lang, Phrases> = {
     languageSwitched: (langName) => `${langName} में बदल दिया गया है।`,
     leaderOnlyAction: "नया ऑर्डर बनाना, काम बाँटना, डिलीवरी और पूरा सारांश केवल वर्कशॉप लीडर के लिए है। आप अपने काम देख सकते हैं और प्रगति अपडेट कर सकते हैं।",
     helpText: "आप नया ऑर्डर बना सकते हैं, काम बाँट सकते हैं, 'मेरा क्या काम है?' पूछ सकते हैं, या हफ़्ते का सारांश सुन सकते हैं।",
+    outOfScopeText: "मैं केवल वर्कशॉप के कामों में मदद कर सकता हूँ — जैसे नया ऑर्डर बनाना, काम बाँटना, अपने काम देखना, प्रगति अपडेट करना और सारांश सुनना। कृपया वर्कशॉप से जुड़ा कोई सवाल पूछें।",
     unknownText: "मैं समझ नहीं पाया। कृपया नया ऑर्डर, काम, प्रगति या सारांश के बारे में बोलें।",
     forLabel: "ग्राहक",
     dueLabel: "तारीख",
@@ -141,6 +145,7 @@ const TEMPLATES: Record<Lang, Phrases> = {
     languageSwitched: (langName) => `${langName} ಭಾಷೆಗೆ ಬದಲಾಯಿಸಲಾಗಿದೆ.`,
     leaderOnlyAction: "ಹೊಸ ಆರ್ಡರ್, ಕೆಲಸ ಹಂಚಿಕೆ ಮತ್ತು ಪೂರ್ಣ ವಿವರಗಳು ಲೀಡರ್‌ಗೆ ಮಾತ್ರ. ನೀವು ನಿಮ್ಮ ಕೆಲಸಗಳನ್ನು ನೋಡಬಹುದು ಮತ್ತು ಪ್ರಗತಿ ಅಪ್‌ಡೇಟ್ ಮಾಡಬಹುದು.",
     helpText: "ಹೊಸ ಆರ್ಡರ್, ಕೆಲಸ ಹಂಚಿಕೆ, ನಿಮ್ಮ ಕೆಲಸ, ಅಥವಾ ವಾರದ ವಿವರ ಕೇಳಬಹುದು.",
+    outOfScopeText: "ನಾನು ಹೊಸ ಆರ್ಡರ್, ಕೆಲಸ ಹಂಚಿಕೆ, ನಿಮ್ಮ ಕೆಲಸಗಳು, ಪ್ರಗತಿ ಅಪ್‌ಡೇಟ್ ಮತ್ತು ಸಾರಾಂಶದಂತಹ ವರ್ಕ್‌ಶಾಪ್ ಕೆಲಸಗಳಿಗೆ ಮಾತ್ರ ಸಹಾಯ ಮಾಡಬಲ್ಲೆ. ದಯವಿಟ್ಟು ವರ್ಕ್‌ಶಾಪ್ ಕೆಲಸದ ಬಗ್ಗೆ ಕೇಳಿ.",
     unknownText: "ಅರ್ಥವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಹೇಳಿ.",
     forLabel: "ಗ್ರಾಹಕ",
     dueLabel: "ದಿನಾಂಕ",
@@ -172,7 +177,8 @@ const TEMPLATES: Record<Lang, Phrases> = {
     languageSwitched: (langName) => `${langName} భాషకు మార్చాను.`,
     leaderOnlyAction: "కొత్త ఆర్డర్, పని కేటాయింపు, డెలివరీ మరియు పూర్తి సారాంశం లీడర్‌కు మాత్రమే. మీరు మీ పనులు చూడవచ్చు మరియు ప్రోగ్రెస్ అప్‌డేట్ చేయవచ్చు.",
     helpText: "కొత్త ఆర్డర్, పని కేటాయింపు, మీ పనులు లేదా వారం సారాంశం అడగవచ్చు.",
-    unknownText: "అర్థం కాలేదు. దയచేసి మళ్ళీ చెప్పండి.",
+    outOfScopeText: "నేను కొత్త ఆర్డర్లు, పని కేటాయింపు, మీ పనులు, ప్రోగ్రెస్ అప్‌డేట్ మరియు సారాంశం వంటి వర్క్‌షాప్ పనులకు మాత్రమే సహాయం చేయగలను. దయచేసి వర్క్‌షాప్ పనుల గురించి అడగండి.",
+    unknownText: "అర్థం కాలేదు. దయచేసి మళ్ళీ చెప్పండి.",
     forLabel: "కస్టమర్",
     dueLabel: "తేదీ",
     measurementsLabel: "కొలతలు",
@@ -203,6 +209,7 @@ const TEMPLATES: Record<Lang, Phrases> = {
     languageSwitched: (langName) => `${langName} ഭാഷയിലേക്ക് മാറ്റി.`,
     leaderOnlyAction: "പുതിയ ഓർഡർ, ജോലി ഏൽപ്പിക്കൽ, ഡെലിവറി, സംഗ്രഹം എന്നിവ ലീഡർക്ക് മാത്രമാണ്. നിങ്ങൾക്ക് നിങ്ങളുടെ ജോലികൾ കാണാനും പുരോഗതി അപ്‌ഡേറ്റ് ചെയ്യാനും കഴിയും.",
     helpText: "പുതിയ ഓർഡർ, ജോലി ഏൽപ്പിക്കൽ, നിങ്ങളുടെ ജോലികൾ, അല്ലെങ്കിൽ സംഗ്രഹം ചോദിക്കാം.",
+    outOfScopeText: "പുതിയ ഓർഡറുകൾ, ജോലി ഏൽപ്പിക്കൽ, നിങ്ങളുടെ ജോലികൾ, പുരോഗതി അപ്‌ഡേറ്റ്, സംഗ്രഹം തുടങ്ങിയ വർക്ക്‌ഷോപ്പ് കാര്യങ്ങളിൽ മാത്രമേ എനിക്ക് സഹായിക്കാൻ കഴിയൂ. ദയവായി വർക്ക്‌ഷോപ്പ് ജോലികളെക്കുറിച്ച് ചോദിക്കൂ.",
     unknownText: "മനസ്സിലായില്ല. ദയവായി വീണ്ടും പറയൂ.",
     forLabel: "ഉപഭോക്താവ്",
     dueLabel: "തീയതി",

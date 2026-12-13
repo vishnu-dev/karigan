@@ -42,7 +42,8 @@ const INTENT_SCHEMA_GUIDE = `JSON SCHEMA BY KIND:
 10) correction:
    {"kind":"correction","raw":"original text","patch":{"customer":"...","product":"...","quantity":2,"materials":"...","due":{"isoDate":"YYYY-MM-DD","raw":"..."},"unit":"in|cm|ft|m|mm","measurements":[{"name":"chest","value":40,"unit":"in","raw":"40"}],"assignee":"...","stage":"..."}}
 11) help: {"kind":"help"}
-12) unknown: {"kind":"unknown","raw":"original text"}`;
+12) out_of_scope: {"kind":"out_of_scope","raw":"original text","topic":"optional short topic e.g. weather, joke, trivia, food_delivery"}
+13) unknown: {"kind":"unknown","raw":"original text"}`;
 
 export async function parseUtterance(
   text: string,
@@ -76,6 +77,8 @@ export async function parseUtterance(
       "- NEVER invent measurement units, dates, or names that were not spoken.",
       "- If a bare number is given for a measurement without a unit (e.g. '38 chest'), omit 'unit'.",
       "- Allowed units: in, cm, ft, m, mm. Allowed languages: en, hi, ta, kn, te, ml.",
+      "- Karigan ONLY handles artisan workshop tasks: creating/looking up workshop orders, assigning work, checking tasks/deliveries, updating progress, marking deliveries, workshop summaries, switching language, confirming/cancelling/correcting pending actions, and help.",
+      "- If the user asks about anything unrelated to workshop operations (e.g., weather, jokes, news, sports, movies, music, recipes, general trivia, math, coding, ordering food/cabs/flights/shopping, medical/legal/financial advice), return {\"kind\":\"out_of_scope\",\"raw\":\"...\",\"topic\":\"...\"}. NEVER force an out-of-scope request into create_order, query, or update_progress.",
       INTENT_SCHEMA_GUIDE,
     ]
       .filter(Boolean)

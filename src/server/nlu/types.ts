@@ -129,6 +129,11 @@ export const IntentSchema = z.discriminatedUnion("kind", [
     kind: z.literal("help"),
   }),
   z.object({
+    kind: z.literal("out_of_scope"),
+    raw: z.string().optional(),
+    topic: z.string().optional(),
+  }),
+  z.object({
     kind: z.literal("unknown"),
     raw: z.string().optional(),
   }),

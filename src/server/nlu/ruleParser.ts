@@ -291,6 +291,67 @@ function extractOrderRef(text: string, ctx: WorkshopContext): OrderRef {
   return { code, customer, product, raw: text };
 }
 
+const OUT_OF_SCOPE_PATTERNS: Array<{ topic: string; re: RegExp }> = [
+  {
+    topic: "weather",
+    re: /\b(weather|forecast|temperature|rain|raining|rainfall|climate|humidity|monsoon|mausam|barish|baarish|mazhai|vaanilai|havamana|vaatavaranam|kalavastha)\b|வானிலை|மழை|मौसम|बारिश|ಹವಾಮಾನ|వాతావరణం|കാലാവസ്ഥ/i,
+  },
+  {
+    topic: "entertainment",
+    re: /\b(joke|jokes|funny|riddle|poem|poetry|story|stories|sing|song|songs|music|movie|movies|film|netflix|youtube|cricket|ipl|football|match\s+score|world\s+cup|comedy|shayari|chutkula|paattu|kathai)\b|चुटकुला|कविता|गाना|கதை|பாட்டு|ஜோக்/i,
+  },
+  {
+    topic: "food_or_travel",
+    re: /\b(pizza|burger|biryani|coffee|tea|restaurant|swiggy|zomato|uber|ola|cab|taxi|flight|flights|train\s+ticket|bus\s+ticket|hotel|recipe|cook|cooking|food\s+delivery|amazon|flipkart|recharge)\b/i,
+  },
+  {
+    topic: "news_or_finance",
+    re: /\b(news|headlines|politics|election|prime\s+minister|president|stock\s+market|share\s+price|nifty|sensex|bitcoin|crypto|gold\s+rate|petrol\s+price|diesel\s+price|bank\s+balance|loan|tax\s+return|mutual\s+fund)\b|समाचार|செய்தி/i,
+  },
+  {
+    topic: "general_knowledge",
+    re: /\b(who\s+is|who\s+was|what\s+is\s+the\s+capital|wikipedia|calculate|math|equation|solve\s+\d|python|javascript|typescript|coding|write\s+(?:a\s+)?(?:code|program|essay|email|letter)|meaning\s+of\s+life|are\s+you\s+human|who\s+made\s+you)\b/i,
+  },
+  {
+    topic: "medical_or_legal",
+    re: /\b(headache|fever|cough|cold|medicine|doctor|hospital|symptom|symptoms|lawyer|legal\s+advice|court\s+case)\b/i,
+  },
+];
+
+function hasWorkshopSignal(text: string, ctx: WorkshopContext): boolean {
+  if (extractOrderCode(text)) return true;
+  if (extractProduct(text)) return true;
+  if (extractMaterial(text)) return true;
+  if (detectStageInClause(text)) return true;
+  if (extractMeasurements(text).length > 0) return true;
+  if (/\b(task|tasks|job|jobs|workshop|customer|worker|tailor|carpenter|mason|painter|decorator|ஆர்டர்|வேலை|ऑर्डर|काम|ಆರ್ಡರ್|ಕೆಲಸ|ఆర్డర్|పని|ഓർഡർ|ജോലി)\b/i.test(text)) {
+    return true;
+  }
+  for (const cust of ctx.customers) {
+    for (const alias of [cust.name, ...cust.aliases]) {
+      if (alias.length >= 3 && new RegExp(`\\b${alias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(text)) {
+        return true;
+      }
+    }
+  }
+  for (const mem of ctx.members) {
+    for (const alias of [mem.name, ...mem.aliases]) {
+      if (alias.length >= 3 && new RegExp(`\\b${alias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(text)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function detectOutOfScope(text: string, ctx: WorkshopContext): string | null {
+  if (hasWorkshopSignal(text, ctx)) return null;
+  for (const { topic, re } of OUT_OF_SCOPE_PATTERNS) {
+    if (re.test(text)) return topic;
+  }
+  return null;
+}
+
 export function parseWithRules(
   rawText: string,
   ctx: WorkshopContext,
@@ -312,7 +373,13 @@ export function parseWithRules(
   // 3. Help
   if (HELP_RE.test(text)) return { kind: "help" };
 
-  // 4. Correction (explicit "no, ..." or "change ..." or standalone unit reply "inches"/"cm"/"feet")
+  // 4. Out-of-scope check (before correction/progress/create_order to avoid false positives)
+  const outOfScopeTopic = detectOutOfScope(text, ctx);
+  if (outOfScopeTopic) {
+    return { kind: "out_of_scope", raw: rawText, topic: outOfScopeTopic };
+  }
+
+  // 5. Correction (explicit "no, ..." or "change ..." or standalone unit reply "inches"/"cm"/"feet")
   if (/^\s*(?:in|inch|inches|cm|centimeters?|centimetres?|ft|foot|feet|m|meters?|metres?|mm)\s*$/i.test(text)) {
     const unit = normalizeUnit(text);
     if (unit) return { kind: "correction", raw: text, patch: { unit } };
@@ -339,7 +406,7 @@ export function parseWithRules(
     }
   }
 
-  // 5. Summary queries
+  // 6. Summary queries
   if (/\b(summary|report|overview|status report|hisab|vivaram|வரவு|சம்மரி|सारांश|समरी|ವಿವರ|సారాంశం|സംഗ്രഹം)\b/i.test(text)) {
     const period: "today" | "week" = /\b(week|weekly|vaara|vaaram|hafta|hafte|vaara|వారం|ആഴ്ച)\b/i.test(text)
       ? "week"
@@ -354,12 +421,12 @@ export function parseWithRules(
     return { kind: "summary", period, worker };
   }
 
-  // 6. Deliver intent
+  // 7. Deliver intent
   if (/\b(deliver|delivered|mark.*delivered|handed over|koduthachu|de diya)\b/i.test(text) && !/\b(delivery\s+(?:by|on|next|today|tomorrow|friday|thursday|monday|tuesday|wednesday|saturday|sunday)|deliveries)\b/i.test(text)) {
     return { kind: "deliver", target: extractOrderRef(text, ctx) };
   }
 
-  // 7. Queries: my_tasks, deliveries, urgent, overdue, pending, order_lookup
+  // 8. Queries: my_tasks, deliveries, urgent, overdue, pending, order_lookup
   if (
     /(?:what(?:'s| is)?\s+(?:next|my\s+(?:work|task|tasks|job))|my\s+(?:tasks?|work|jobs?)|enakku.*(?:velai|work|task)|எனக்கு.*வேலை|mera.*(?:kaam|work)|मेरा.*काम|nanage.*kelasa|naaku.*pani|enikku.*joli)/i.test(
       text,
@@ -406,7 +473,7 @@ export function parseWithRules(
     }
   }
 
-  // 8. Progress updates (check before create_order because progress mentions products/stages)
+  // 9. Progress updates (check before create_order because progress mentions products/stages)
   const clauses = text.split(/[.!?\n;]+|\band\b/i).map((c) => c.trim()).filter(Boolean);
   const progressUpdates: Array<{ target: OrderRef; stage?: string; status: TaskStatus }> = [];
   const globalRef = extractOrderRef(text, ctx);
@@ -431,7 +498,7 @@ export function parseWithRules(
     return { kind: "update_progress", updates: progressUpdates };
   }
 
-  // 9. Standalone assign_work (when NOT creating a new order)
+  // 10. Standalone assign_work (when NOT creating a new order)
   const isAssignOnly =
     /\b(assign|give|hand over|allot|kudu|kodu|kodi|ivvu|kodukku)\b/i.test(text) && !hasCreateVerb;
   if (isAssignOnly) {
@@ -462,7 +529,7 @@ export function parseWithRules(
     }
   }
 
-  // 10. Create order
+  // 11. Create order
   const product = extractProduct(text);
   const customer = extractCustomer(text, ctx);
   const measurements = extractMeasurements(text);
@@ -470,7 +537,12 @@ export function parseWithRules(
   const due = resolveDateExpr(text, now);
   const assignments = extractAssignments(text, ctx);
 
-  if (hasCreateVerb || (product && (customer || measurements.length > 0 || materials || due))) {
+  const hasExplicitOrderWord = /\b(order|orders|ஆர்டர்|ऑर्डर|ಆರ್ಡರ್|ఆర్డర్|ഓർഡർ)\b/i.test(text);
+  const hasOrderSignal = Boolean(
+    product || customer || measurements.length > 0 || materials || due || assignments.length > 0,
+  );
+
+  if ((hasCreateVerb && (hasOrderSignal || hasExplicitOrderWord)) || (product && (customer || measurements.length > 0 || materials || due))) {
     const normText = replaceNumberWords(text);
     const specs: Record<string, string> = {};
     const seatsMatch = normText.match(/\b(\d+)\s*[- ]?seat(?:s|er)?\b/i);

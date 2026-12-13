@@ -686,7 +686,12 @@ export async function handleUtterance(
     await store.incrementDailyUsage(member.workshop_id, todayIso, "nlu");
   }
 
-  // 2. Handle pending action (confirm / deny / correction / clarification answer)
+  // 2. Handle out-of-scope messages before pending clarification can consume them as field values
+  if (intent.kind === "out_of_scope") {
+    return reply(t.outOfScopeText, null, engine, member.language, quotaExceeded);
+  }
+
+  // 3. Handle pending action (confirm / deny / correction / clarification answer)
   if (pending) {
     if (intent.kind === "deny") {
       await store.clearPendingAction(member.id);
@@ -792,7 +797,7 @@ export async function handleUtterance(
     }
   }
 
-  // 3. Dispatch fresh intents
+  // 4. Dispatch fresh intents
   if (intent.kind === "switch_language") {
     await store.updateMember(member.id, member.workshop_id, { language: intent.language });
     const newTemplates = getTemplates(intent.language);

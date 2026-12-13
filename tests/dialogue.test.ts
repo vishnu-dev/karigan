@@ -176,4 +176,60 @@ describe("handleUtterance (dialogue manager)", () => {
       expect(patched.card.measurements.find((m) => m.name === "chest")?.value).toBe(40);
     }
   });
+
+  it("responds appropriately to out-of-scope messages in the member's language without mutating DB", async () => {
+    const beforeCount = (await store.listOrders("ws-tailoring")).length;
+
+    // Murugan defaults to Tamil (ta)
+    const taRes = await handleUtterance(store, "mem-murugan", "What's the weather today?", {
+      confidence: 0.95,
+      engine: "text",
+      now: FIXED_NOW,
+    });
+    expect(taRes.card).toBeNull();
+    expect(taRes.text).toMatch(/ஒர்க்ஷாப்/);
+
+    // Switch to English and test an out-of-scope food order
+    await store.updateMember("mem-murugan", "ws-tailoring", { language: "en" });
+    const enRes = await handleUtterance(store, "mem-murugan", "Order a pizza", {
+      confidence: 0.95,
+      engine: "text",
+      now: FIXED_NOW,
+    });
+    expect(enRes.card).toBeNull();
+    expect(enRes.text).toMatch(/only help with workshop tasks/i);
+
+    const afterCount = (await store.listOrders("ws-tailoring")).length;
+    expect(afterCount).toBe(beforeCount);
+  });
+
+  it("does not swallow an out-of-scope message as a customer name during clarification", async () => {
+    await store.updateMember("mem-murugan", "ws-tailoring", { language: "en" });
+
+    const askCust = await handleUtterance(store, "mem-murugan", "New kurta, 38 inch chest, due Thursday", {
+      confidence: 0.95,
+      engine: "text",
+      now: FIXED_NOW,
+    });
+    expect(askCust.text).toMatch(/customer name/i);
+
+    const oos = await handleUtterance(store, "mem-murugan", "Tell me a joke", {
+      confidence: 0.95,
+      engine: "text",
+      now: FIXED_NOW,
+    });
+    expect(oos.card).toBeNull();
+    expect(oos.text).toMatch(/only help with workshop tasks/i);
+
+    // Providing the real customer name next should still resume the draft cleanly
+    const resumed = await handleUtterance(store, "mem-murugan", "Kavitha", {
+      confidence: 0.95,
+      engine: "text",
+      now: FIXED_NOW,
+    });
+    expect(resumed.card?.type).toBe("job_card");
+    if (resumed.card?.type === "job_card") {
+      expect(resumed.card.customerName).toBe("Kavitha");
+    }
+  });
 });
