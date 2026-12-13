@@ -4,12 +4,93 @@ import { LANG_LABELS, type Lang } from "@/shared/types";
 
 const ttsCache = new Map<string, string>(); // key -> objectURL
 const MAX_CACHE = 48;
-const FIRST_CHUNK_TIMEOUT_MS = 7000;
-const NEXT_CHUNK_TIMEOUT_MS = 12000;
-const MIN_SPLIT_LENGTH = 55;
-const MAX_FOLLOWUP_CHUNK_LENGTH = 220;
+const FIRST_CHUNK_TIMEOUT_MS = 15000;
+const NEXT_CHUNK_TIMEOUT_MS = 18000;
+const MIN_SPLIT_LENGTH = 130;
+const MAX_FOLLOWUP_CHUNK_LENGTH = 260;
 
 const ABBREVIATIONS = new Set(["rs", "mr", "mrs", "ms", "dr", "no", "st", "sr", "jr", "vs", "etc"]);
+
+const NOVELTY_OR_ROBOTIC_VOICE_RE =
+  /\b(?:albert|bad news|bahh|bells|boing|bubbles|cellos|deranged|good news|hysterical|jester|junior|organ|superstar|trinoids|whisper|wobble|zarvox|fred|ralph|kathy|espeak|festival|mbrola|grandma|grandpa|eddy|flo|reed|rocko|sandy|shelley)\b/i;
+
+const NATURAL_NEURAL_VOICE_RE =
+  /\b(?:online\s*\(natural\)|natural|neural|wavenet|studio|premium|enhanced|siri)\b/i;
+
+const PREFERRED_VOICE_NAMES_RE =
+  /\b(?:neerja|prabhat|swara|madhur|pallavi|valluvar|shruti|sapna|gagan|sobhana|midhun|rishi|isha|veena|lekha|samantha|aria|jenny|ava|andrew|karen|daniel|moira|tessa|serena)\b/i;
+
+const LEGACY_ROBOTIC_VOICE_RE =
+  /\b(?:microsoft\s+(?:david|zira|mark|george|hazel|heera|ravi)|compact)\b/i;
+
+export type VoiceCandidate = Pick<SpeechSynthesisVoice, "name" | "lang" | "localService" | "default">;
+
+/**
+ * Ranks available browser SpeechSynthesis voices to strongly prefer neural/natural
+ * voices (Edge Online Natural, Google Cloud/Chrome voices, macOS Enhanced/Siri)
+ * and avoid robotic legacy desktop or novelty voices.
+ */
+export function selectBestBrowserVoice<T extends VoiceCandidate>(
+  voices: ReadonlyArray<T>,
+  lang: Lang,
+): { voice: T | null; matchedTargetLang: boolean } {
+  if (voices.length === 0) return { voice: null, matchedTargetLang: false };
+
+  const targetBcp47 = LANG_LABELS[lang].bcp47.toLowerCase();
+  const targetPrefix = lang.toLowerCase();
+
+  const scoreVoice = (v: T): { score: number; matchedTarget: boolean } => {
+    const vLang = (v.lang || "").toLowerCase().replace("_", "-");
+    const vName = (v.name || "").toLowerCase();
+
+    if (NOVELTY_OR_ROBOTIC_VOICE_RE.test(vName)) {
+      return { score: -1000, matchedTarget: false };
+    }
+
+    let score = 0;
+    let matchedTarget = false;
+
+    if (vLang === targetBcp47) {
+      score += 120;
+      matchedTarget = true;
+    } else if (vLang === targetPrefix || vLang.startsWith(`${targetPrefix}-`)) {
+      score += 80;
+      matchedTarget = true;
+    } else if (vLang === "en-in") {
+      score += 25;
+    } else if (vLang === "hi-in" || vLang === "en-gb" || vLang === "en-us") {
+      score += 15;
+    } else {
+      return { score: -500, matchedTarget: false };
+    }
+
+    if (NATURAL_NEURAL_VOICE_RE.test(vName)) score += 70;
+    if (/^google\b/i.test(vName)) score += 55;
+    if (PREFERRED_VOICE_NAMES_RE.test(vName)) score += 35;
+    if (v.localService === false) score += 15;
+    if (LEGACY_ROBOTIC_VOICE_RE.test(vName)) score -= 45;
+
+    return { score, matchedTarget };
+  };
+
+  let best: T | null = null;
+  let bestScore = -Infinity;
+  let bestMatchedTarget = false;
+
+  for (const v of voices) {
+    const { score, matchedTarget } = scoreVoice(v);
+    if (score > bestScore) {
+      bestScore = score;
+      best = v;
+      bestMatchedTarget = matchedTarget;
+    }
+  }
+
+  if (bestScore <= -500) {
+    return { voice: null, matchedTargetLang: false };
+  }
+  return { voice: best, matchedTargetLang: bestMatchedTarget };
+}
 
 let currentAudio: HTMLAudioElement | null = null;
 let speakGeneration = 0;
@@ -75,12 +156,12 @@ export function splitIntoSpeechChunks(rawText: string): string[] {
     return rawSentences.length === 1 ? rawSentences : [cleaned.replace(/\s+/g, " ")];
   }
 
-  // Keep the first chunk short for fast time-to-first-audio (merge only if tiny < 12 chars),
-  // and group subsequent short sentences to minimize HTTP requests.
+  // Keep the first chunk natural and reasonably quick (merge only if tiny < 18 chars),
+  // and group subsequent short sentences to minimize HTTP requests and preserve prosody.
   const chunks: string[] = [];
   let idx = 0;
   let first = rawSentences[idx++];
-  if (first.length < 12 && idx < rawSentences.length && first.length + 1 + rawSentences[idx].length <= 100) {
+  if (first.length < 18 && idx < rawSentences.length && first.length + 1 + rawSentences[idx].length <= 120) {
     first = `${first} ${rawSentences[idx++]}`;
   }
   chunks.push(first);
@@ -199,7 +280,25 @@ function playAudioElement(audio: HTMLAudioElement, myGen: number): Promise<void>
   });
 }
 
-function speakWithBrowser(
+function waitForBrowserVoices(synth: SpeechSynthesis, maxWaitMs = 400): Promise<SpeechSynthesisVoice[]> {
+  const existing = synth.getVoices();
+  if (existing.length > 0) return Promise.resolve(existing);
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      synth.removeEventListener?.("voiceschanged", onChanged);
+      resolve(synth.getVoices());
+    };
+    const onChanged = () => finish();
+    synth.addEventListener?.("voiceschanged", onChanged);
+    window.setTimeout(finish, maxWaitMs);
+  });
+}
+
+async function speakWithBrowser(
   text: string,
   opts: {
     lang: Lang;
@@ -209,7 +308,7 @@ function speakWithBrowser(
   },
   myGen: number,
   alreadyStarted: boolean,
-): void {
+): Promise<void> {
   if (myGen !== speakGeneration) return;
   if (typeof window === "undefined" || !("speechSynthesis" in window)) {
     opts.onEnd?.();
@@ -217,25 +316,26 @@ function speakWithBrowser(
   }
 
   const synth = window.speechSynthesis;
-  const utter = new SpeechSynthesisUtterance(text);
-  const targetBcp47 = LANG_LABELS[opts.lang].bcp47;
-  utter.lang = targetBcp47;
+  const voices = await waitForBrowserVoices(synth);
+  if (myGen !== speakGeneration) return;
 
-  const voices = synth.getVoices();
-  const exact = voices.find((v) => v.lang.toLowerCase().startsWith(opts.lang));
-  if (exact) {
-    utter.voice = exact;
-  } else {
-    const fallback =
-      voices.find((v) => v.lang.toLowerCase().startsWith("en-in")) ??
-      voices.find((v) => v.lang.toLowerCase().startsWith("hi-in"));
-    if (fallback) utter.voice = fallback;
-    if (!fallbackNoticed && opts.lang !== "en") {
-      fallbackNoticed = true;
-      opts.onNotice?.(
-        `No ${LANG_LABELS[opts.lang].name} browser voice found on this device — using fallback voice. Add SARVAM_API_KEY for natural Indian voices.`,
-      );
+  const utter = new SpeechSynthesisUtterance(text);
+  utter.lang = LANG_LABELS[opts.lang].bcp47;
+  utter.rate = 0.98;
+  utter.pitch = 1.0;
+
+  const { voice, matchedTargetLang } = selectBestBrowserVoice(voices, opts.lang);
+  if (voice) {
+    utter.voice = voice;
+    if (matchedTargetLang) {
+      utter.lang = voice.lang;
     }
+  }
+  if (!matchedTargetLang && !fallbackNoticed && opts.lang !== "en") {
+    fallbackNoticed = true;
+    opts.onNotice?.(
+      `No ${LANG_LABELS[opts.lang].name} browser voice found on this device — using fallback voice. Configure GEMINI_API_KEY or SARVAM_API_KEY for natural Indian voices.`,
+    );
   }
 
   utter.onstart = () => {
@@ -316,7 +416,7 @@ export async function speakText(opts: {
         for (const ctrl of activeControllers) ctrl.abort();
         activeControllers.clear();
         const remaining = chunks.slice(i).join(" ");
-        speakWithBrowser(remaining, opts, myGen, started);
+        await speakWithBrowser(remaining, opts, myGen, started);
         return;
       }
     }
@@ -327,5 +427,5 @@ export async function speakText(opts: {
     return;
   }
 
-  speakWithBrowser(opts.text, opts, myGen, false);
+  await speakWithBrowser(opts.text, opts, myGen, false);
 }

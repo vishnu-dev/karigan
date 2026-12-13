@@ -96,11 +96,17 @@ export function ChatScreen({
   const [draftText, setDraftText] = useState("");
   const [handsFree, setHandsFree] = useState(false);
   const [liveActive, setLiveActive] = useState(false);
-  const [ttsSpeaker, setTtsSpeaker] = useState(health.defaultSpeaker || "Kore");
+  const [ttsSpeaker, setTtsSpeaker] = useState(health.defaultSpeaker || "Aoede");
   const [notice, setNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [forceBrowserStt, setForceBrowserStt] = useState(false);
   const [online, setOnline] = useState(true);
+
+  useEffect(() => {
+    if (health.defaultSpeaker && health.speakers.length > 0 && !health.speakers.includes(ttsSpeaker)) {
+      setTtsSpeaker(health.defaultSpeaker);
+    }
+  }, [health.defaultSpeaker, health.speakers, ttsSpeaker]);
 
   const cloudVoiceEnabled =
     (health.voiceEngine ? health.voiceEngine !== "browser" : health.sarvam || health.gemini) &&

@@ -7,11 +7,13 @@ import {
 
 describe("Gemini Speech utilities", () => {
   it("validates and normalizes Gemini prebuilt voices", () => {
-    expect(isValidGeminiVoice("Kore")).toBe(true);
+    expect(isValidGeminiVoice("Aoede")).toBe(true);
+    expect(isValidGeminiVoice("sulafat")).toBe(true);
+    expect(isValidGeminiVoice("achird")).toBe(true);
     expect(isValidGeminiVoice("kore")).toBe(true);
     expect(isValidGeminiVoice("unknown_voice")).toBe(false);
     expect(normalizeGeminiVoice("aoede")).toBe("Aoede");
-    expect(normalizeGeminiVoice("invalid")).toBe("Kore");
+    expect(normalizeGeminiVoice("invalid")).toBe("Aoede");
   });
 
   it("wraps raw 24kHz PCM16 bytes in a valid RIFF/WAV header", () => {

@@ -102,7 +102,7 @@ export function OnboardingScreen({
   const cloudVoiceEnabled =
     (health?.voiceEngine ? health.voiceEngine !== "browser" : Boolean(health?.sarvam || health?.gemini)) &&
     !forceBrowserStt;
-  const ttsSpeaker = health?.defaultSpeaker || "Kore";
+  const ttsSpeaker = health?.defaultSpeaker || "Aoede";
 
   const draftRef = useRef<OnboardingDraft>(draft);
   draftRef.current = draft;

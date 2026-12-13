@@ -1,39 +1,81 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { splitIntoSpeechChunks } from "@/client/audio/tts";
+import { selectBestBrowserVoice, splitIntoSpeechChunks, type VoiceCandidate } from "@/client/audio/tts";
 import { buildTtsCacheKey, clearTtsCache, getOrSynthesizeTts } from "@/server/speech/ttsCache";
 
 describe("splitIntoSpeechChunks", () => {
-  it("returns empty array for blank text and single chunk for short text", () => {
+  it("returns empty array for blank text and single chunk for short conversational replies", () => {
     expect(splitIntoSpeechChunks("   ")).toEqual([]);
     expect(splitIntoSpeechChunks("Order KA-101 saved.")).toEqual(["Order KA-101 saved."]);
+    const shortTwoSentence = "Welcome to Karigan! First, what is your name?";
+    expect(splitIntoSpeechChunks(shortTwoSentence)).toEqual([shortTwoSentence]);
   });
 
-  it("splits multi-sentence replies so the first sentence starts quickly", () => {
+  it("splits long multi-sentence replies so the first sentence starts quickly", () => {
     const text =
-      "Welcome to Karigan! Let's set up your workshop by voice. First, what is your name?";
+      "Welcome to Karigan! Let's set up your workshop by voice so you can manage orders hands-free. First, tell me your name and your workshop name.";
     const chunks = splitIntoSpeechChunks(text);
     expect(chunks.length).toBe(2);
     expect(chunks[0]).toBe("Welcome to Karigan!");
-    expect(chunks[1]).toBe("Let's set up your workshop by voice. First, what is your name?");
+    expect(chunks[1]).toBe(
+      "Let's set up your workshop by voice so you can manage orders hands-free. First, tell me your name and your workshop name.",
+    );
   });
 
   it("does not split inside decimals or common abbreviations", () => {
     const text =
-      "Got it — new kurta for Mr. Ravi, chest 38.5 in, length 42.5 in, Rs. 500 advance. Should I save this order?";
+      "Got it — new kurta for Mr. Ravi, chest 38.5 in, length 42.5 in, Rs. 500 advance, due Thursday evening. Should I save this order for you now?";
     const chunks = splitIntoSpeechChunks(text);
     expect(chunks).toEqual([
-      "Got it — new kurta for Mr. Ravi, chest 38.5 in, length 42.5 in, Rs. 500 advance.",
-      "Should I save this order?",
+      "Got it — new kurta for Mr. Ravi, chest 38.5 in, length 42.5 in, Rs. 500 advance, due Thursday evening.",
+      "Should I save this order for you now?",
     ]);
   });
 
-  it("supports Devanagari danda punctuation for Hindi replies", () => {
+  it("supports Devanagari danda punctuation for long Hindi replies", () => {
     const text =
-      "कारीगन में आपका स्वागत है। आइए आवाज़ से आपकी वर्कशॉप सेटअप करते हैं। सबसे पहले, आपका नाम क्या है?";
+      "कारीगन में आपका स्वागत है। आइए आवाज़ से आपकी वर्कशॉप सेटअप करते हैं ताकि आप ऑर्डर और कारीगरों के काम आसानी से ट्रैक कर सकें। सबसे पहले, आपका नाम क्या है?";
     const chunks = splitIntoSpeechChunks(text);
     expect(chunks.length).toBe(2);
     expect(chunks[0]).toBe("कारीगन में आपका स्वागत है।");
-    expect(chunks[1]).toBe("आइए आवाज़ से आपकी वर्कशॉप सेटअप करते हैं। सबसे पहले, आपका नाम क्या है?");
+    expect(chunks[1]).toBe(
+      "आइए आवाज़ से आपकी वर्कशॉप सेटअप करते हैं ताकि आप ऑर्डर और कारीगरों के काम आसानी से ट्रैक कर सकें। सबसे पहले, आपका नाम क्या है?",
+    );
+  });
+});
+
+describe("selectBestBrowserVoice", () => {
+  it("prefers natural/neural voices over legacy robotic desktop and novelty voices", () => {
+    const voices: VoiceCandidate[] = [
+      { name: "Albert", lang: "en-US", localService: true, default: false },
+      { name: "Microsoft David Desktop", lang: "en-US", localService: true, default: true },
+      { name: "Microsoft Neerja Online (Natural)", lang: "en-IN", localService: false, default: false },
+      { name: "Google US English", lang: "en-US", localService: false, default: false },
+    ];
+    const picked = selectBestBrowserVoice(voices, "en");
+    expect(picked.matchedTargetLang).toBe(true);
+    expect(picked.voice?.name).toBe("Microsoft Neerja Online (Natural)");
+  });
+
+  it("prefers Google neural voice over macOS novelty voices for Hindi", () => {
+    const voices: VoiceCandidate[] = [
+      { name: "Bad News", lang: "en-US", localService: true, default: false },
+      { name: "Lekha", lang: "hi-IN", localService: true, default: false },
+      { name: "Google हिन्दी", lang: "hi-IN", localService: false, default: false },
+    ];
+    const picked = selectBestBrowserVoice(voices, "hi");
+    expect(picked.matchedTargetLang).toBe(true);
+    expect(picked.voice?.name).toBe("Google हिन्दी");
+  });
+
+  it("skips novelty voices and falls back to natural en-IN when target language has no voice", () => {
+    const voices: VoiceCandidate[] = [
+      { name: "Zarvox", lang: "en-US", localService: true, default: false },
+      { name: "Microsoft David", lang: "en-US", localService: true, default: true },
+      { name: "Rishi (Enhanced)", lang: "en-IN", localService: true, default: false },
+    ];
+    const picked = selectBestBrowserVoice(voices, "ta");
+    expect(picked.matchedTargetLang).toBe(false);
+    expect(picked.voice?.name).toBe("Rishi (Enhanced)");
   });
 });
 
@@ -43,7 +85,7 @@ describe("server-side TTS cache", () => {
   });
 
   it("caches synthesized audio and returns HIT on subsequent calls", async () => {
-    const key = buildTtsCacheKey("gemini", "Kore", "en", "Order saved.");
+    const key = buildTtsCacheKey("gemini", "Aoede", "en", "Order saved.");
     const synth = vi.fn(async () => ({
       audio: Buffer.from([1, 2, 3, 4]),
       contentType: "audio/wav",

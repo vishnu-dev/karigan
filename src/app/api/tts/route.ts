@@ -4,8 +4,10 @@ import { isActiveSession, resolveSession } from "@/server/auth/session";
 import { getTodayIso } from "@/server/nlu/dates";
 import { checkRateLimit, getClientIp } from "@/server/security/rateLimit";
 import {
+  DEFAULT_GEMINI_VOICE,
   isGeminiSpeechEnabled,
   isValidGeminiVoice,
+  normalizeGeminiVoice,
   synthesizeSpeechWithGemini,
 } from "@/server/speech/geminiSpeech";
 import {
@@ -71,13 +73,13 @@ export async function POST(req: NextRequest) {
     const normalizedText = body.text.trim();
 
     if (useGemini) {
-      if (body.speaker && !isValidGeminiVoice(body.speaker)) {
-        return NextResponse.json({ error: "Unsupported Gemini voice" }, { status: 400 });
-      }
-      const effectiveVoice = body.speaker || process.env.GEMINI_TTS_VOICE?.trim() || "Kore";
+      const requestedVoice = body.speaker && isValidGeminiVoice(body.speaker) ? body.speaker : undefined;
+      const effectiveVoice = normalizeGeminiVoice(
+        requestedVoice || process.env.GEMINI_TTS_VOICE?.trim() || DEFAULT_GEMINI_VOICE,
+      );
       const cacheKey = buildTtsCacheKey("gemini", effectiveVoice, body.lang, normalizedText);
       const { audio, contentType, cacheHit } = await getOrSynthesizeTts(cacheKey, () =>
-        synthesizeSpeechWithGemini(normalizedText, body.lang, body.speaker),
+        synthesizeSpeechWithGemini(normalizedText, body.lang, effectiveVoice),
       );
       if (!cacheHit && isActiveSession(session) && todayIso) {
         void session.store.incrementDailyUsage(session.workshop.id, todayIso, "tts").catch((e) => {
@@ -100,13 +102,12 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    if (body.speaker && !isValidSarvamSpeaker(body.speaker)) {
-      return NextResponse.json({ error: "Unsupported TTS speaker" }, { status: 400 });
-    }
-    const effectiveSpeaker = body.speaker?.trim().toLowerCase() || process.env.SARVAM_TTS_SPEAKER?.trim().toLowerCase() || "priya";
+    const requestedSpeaker = body.speaker && isValidSarvamSpeaker(body.speaker) ? body.speaker.trim().toLowerCase() : undefined;
+    const envSpeaker = process.env.SARVAM_TTS_SPEAKER?.trim().toLowerCase();
+    const effectiveSpeaker = requestedSpeaker || (isValidSarvamSpeaker(envSpeaker) ? envSpeaker : "priya");
     const cacheKey = buildTtsCacheKey("sarvam", effectiveSpeaker, body.lang, normalizedText);
     const { audio: mp3, contentType, cacheHit } = await getOrSynthesizeTts(cacheKey, async () => ({
-      audio: await synthesizeWithSarvam(normalizedText, body.lang, body.speaker),
+      audio: await synthesizeWithSarvam(normalizedText, body.lang, effectiveSpeaker),
       contentType: "audio/mpeg",
     }));
     if (!cacheHit && isActiveSession(session) && todayIso) {

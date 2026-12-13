@@ -3,17 +3,21 @@ import { normalizeAudioMimeType } from "./sarvam";
 import { LANG_LABELS, type Lang } from "@/shared/types";
 
 export const GEMINI_VOICES = [
-  "Kore",
+  "Aoede",
+  "Sulafat",
+  "Achird",
+  "Zephyr",
   "Puck",
+  "Leda",
+  "Kore",
   "Charon",
   "Fenrir",
-  "Aoede",
-  "Leda",
   "Orus",
-  "Zephyr",
 ] as const;
 
 export type GeminiVoice = (typeof GEMINI_VOICES)[number];
+
+export const DEFAULT_GEMINI_VOICE: GeminiVoice = "Aoede";
 
 const GEMINI_SPEECH_TIMEOUT_MS = Number(process.env.GEMINI_SPEECH_TIMEOUT_MS || 20000);
 
@@ -29,9 +33,9 @@ export function isValidGeminiVoice(voice?: string): voice is GeminiVoice {
 }
 
 export function normalizeGeminiVoice(voice?: string): GeminiVoice {
-  if (!voice) return "Kore";
+  if (!voice) return DEFAULT_GEMINI_VOICE;
   const found = GEMINI_VOICES.find((v) => v.toLowerCase() === voice.trim().toLowerCase());
-  return found ?? "Kore";
+  return found ?? DEFAULT_GEMINI_VOICE;
 }
 
 let cachedClient: GoogleGenAI | null = null;
@@ -149,15 +153,15 @@ export async function synthesizeSpeechWithGemini(
 
   const model = process.env.GEMINI_TTS_MODEL?.trim() || "gemini-2.5-flash-preview-tts";
   const voiceName = normalizeGeminiVoice(
-    voiceOverride || process.env.GEMINI_TTS_VOICE?.trim() || "Kore",
+    voiceOverride || process.env.GEMINI_TTS_VOICE?.trim() || DEFAULT_GEMINI_VOICE,
   );
 
   const langName = LANG_LABELS[lang]?.name ?? "English";
   const cleanText = text.slice(0, 2500);
   const ttsPrompt =
     lang === "en"
-      ? cleanText
-      : `Speak the following naturally in ${langName}: ${cleanText}`;
+      ? `Say in a warm, natural, friendly conversational tone: ${cleanText}`
+      : `Say in a warm, natural, friendly conversational tone in ${langName}: ${cleanText}`;
 
   const res = await withTimeout(
     client.models.generateContent({

@@ -39,7 +39,7 @@ export async function GET() {
         : process.env.SARVAM_TTS_MODEL?.trim() || "bulbul:v3",
     defaultSpeaker:
       voiceEngine === "gemini"
-        ? process.env.GEMINI_TTS_VOICE?.trim() || "Kore"
+        ? process.env.GEMINI_TTS_VOICE?.trim() || "Aoede"
         : process.env.SARVAM_TTS_SPEAKER?.trim() || "priya",
     speakers: voiceEngine === "gemini" ? [...GEMINI_VOICES] : [...SARVAM_SPEAKERS_V3],
   };

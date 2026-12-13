@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = (await req.json().catch(() => ({}))) as { voice?: string };
-    const voiceName = normalizeGeminiVoice(body.voice || process.env.GEMINI_TTS_VOICE?.trim() || "Kore");
+    const voiceName = normalizeGeminiVoice(body.voice || process.env.GEMINI_TTS_VOICE?.trim() || "Aoede");
     const liveModel = process.env.GEMINI_LIVE_MODEL?.trim() || "gemini-2.5-flash-native-audio-preview-12-2025";
     const keyterms = await session.store.getWorkshopKeyterms(session.workshop.id);
 
