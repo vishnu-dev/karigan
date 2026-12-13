@@ -19,6 +19,13 @@ export interface Phrases {
   leaderOnlyAction: string;
   helpText: string;
   unknownText: string;
+  forLabel: string;
+  dueLabel: string;
+  measurementsLabel: string;
+  assigningLabel: string;
+  assignSummary: (stage: string, code: string, customer: string, product: string, assignee: string, dueStr: string) => string;
+  progressSummary: (code: string, customer: string, product: string, desc: string) => string;
+  deliverSummary: (code: string, customer: string, product: string) => string;
 }
 
 const TEMPLATES: Record<Lang, Phrases> = {
@@ -42,6 +49,16 @@ const TEMPLATES: Record<Lang, Phrases> = {
     leaderOnlyAction: "Only the workshop leader can create orders, assign tasks, mark deliveries, or view full workshop summaries. You can ask for your tasks or update your progress.",
     helpText: "You can create orders, assign tasks to workers or teams, ask 'what's next for me?', report progress, or ask for today's or this week's summary.",
     unknownText: "I didn't quite catch that. Try saying a new order, assigning a task, asking for your work, or asking for a summary.",
+    forLabel: "for",
+    dueLabel: "due",
+    measurementsLabel: "measurements",
+    assigningLabel: "assigning",
+    assignSummary: (stage, code, customer, product, assignee, dueStr) =>
+      `Assign ${stage} for ${code} (${customer}'s ${product}) to ${assignee}${dueStr}.`,
+    progressSummary: (code, customer, product, desc) =>
+      `Update ${code} (${customer}'s ${product}): ${desc}.`,
+    deliverSummary: (code, customer, product) =>
+      `Mark order ${code} (${customer}'s ${product}) as Delivered.`,
   },
   ta: {
     lowConfidence: "சரியாகக் கேட்கவில்லை. அமைதியான இடத்தில் மீண்டும் சொல்லுங்கள் அல்லது திருத்துங்கள்.",
@@ -63,6 +80,16 @@ const TEMPLATES: Record<Lang, Phrases> = {
     leaderOnlyAction: "புதிய ஆர்டர், வேலை ஒதுக்கீடு, டெலிவரி மற்றும் முழு சுருக்கம் ஆகியவை உரிமையாளருக்கு மட்டுமே. உங்கள் வேலைகளைப் பார்க்கலாம் அல்லது நிலையைப் புதுப்பிக்கலாம்.",
     helpText: "புதிய ஆர்டர் போடலாம், வேலை கொடுக்கலாம், 'எனக்கு என்ன வேலை?' என்று கேட்கலாம், அல்லது வார சுருக்கம் கேட்கலாம்.",
     unknownText: "புரியவில்லை. புதிய ஆர்டர், வேலை ஒதுக்கீடு, அல்லது சுருக்கம் பற்றிச் சொல்லுங்கள்.",
+    forLabel: "வாடிக்கையாளர்",
+    dueLabel: "தேதி",
+    measurementsLabel: "அளவுகள்",
+    assigningLabel: "வேலை",
+    assignSummary: (stage, code, customer, product, assignee, dueStr) =>
+      `${code} (${customer} - ${product}) ${stage} வேலையை ${assignee} அவர்களுக்கு ஒதுக்கலாமா${dueStr}.`,
+    progressSummary: (code, customer, product, desc) =>
+      `${code} (${customer} - ${product}) நிலை: ${desc}.`,
+    deliverSummary: (code, customer, product) =>
+      `${code} (${customer} - ${product}) ஆர்டரை டெலிவரி ஆனதாகக் குறிக்கலாமா.`,
   },
   hi: {
     lowConfidence: "साफ़ सुनाई नहीं दिया। कृपया शांत जगह से दोबारा बोलें या टेक्स्ट संपादित करें।",
@@ -84,6 +111,16 @@ const TEMPLATES: Record<Lang, Phrases> = {
     leaderOnlyAction: "नया ऑर्डर बनाना, काम बाँटना, डिलीवरी और पूरा सारांश केवल वर्कशॉप लीडर के लिए है। आप अपने काम देख सकते हैं और प्रगति अपडेट कर सकते हैं।",
     helpText: "आप नया ऑर्डर बना सकते हैं, काम बाँट सकते हैं, 'मेरा क्या काम है?' पूछ सकते हैं, या हफ़्ते का सारांश सुन सकते हैं।",
     unknownText: "मैं समझ नहीं पाया। कृपया नया ऑर्डर, काम, प्रगति या सारांश के बारे में बोलें।",
+    forLabel: "ग्राहक",
+    dueLabel: "तारीख",
+    measurementsLabel: "नाप",
+    assigningLabel: "काम",
+    assignSummary: (stage, code, customer, product, assignee, dueStr) =>
+      `${code} (${customer} का ${product}) का ${stage} काम ${assignee} को दें${dueStr}।`,
+    progressSummary: (code, customer, product, desc) =>
+      `${code} (${customer} का ${product}) अपडेट: ${desc}।`,
+    deliverSummary: (code, customer, product) =>
+      `ऑर्डर ${code} (${customer} का ${product}) को डिलीवर मार्क करें।`,
   },
   kn: {
     lowConfidence: "ಸ್ಪಷ್ಟವಾಗಿ ಕೇಳಿಸಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಶಾಂತ ಸ್ಥಳದಲ್ಲಿ ಮತ್ತೆ ಹೇಳಿ.",
@@ -105,6 +142,16 @@ const TEMPLATES: Record<Lang, Phrases> = {
     leaderOnlyAction: "ಹೊಸ ಆರ್ಡರ್, ಕೆಲಸ ಹಂಚಿಕೆ ಮತ್ತು ಪೂರ್ಣ ವಿವರಗಳು ಲೀಡರ್‌ಗೆ ಮಾತ್ರ. ನೀವು ನಿಮ್ಮ ಕೆಲಸಗಳನ್ನು ನೋಡಬಹುದು ಮತ್ತು ಪ್ರಗತಿ ಅಪ್‌ಡೇಟ್ ಮಾಡಬಹುದು.",
     helpText: "ಹೊಸ ಆರ್ಡರ್, ಕೆಲಸ ಹಂಚಿಕೆ, ನಿಮ್ಮ ಕೆಲಸ, ಅಥವಾ ವಾರದ ವಿವರ ಕೇಳಬಹುದು.",
     unknownText: "ಅರ್ಥವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಹೇಳಿ.",
+    forLabel: "ಗ್ರಾಹಕ",
+    dueLabel: "ದಿನಾಂಕ",
+    measurementsLabel: "ಅಳತೆ",
+    assigningLabel: "ಕೆಲಸ",
+    assignSummary: (stage, code, customer, product, assignee, dueStr) =>
+      `${code} (${customer} - ${product}) ${stage} ಕೆಲಸವನ್ನು ${assignee} ಅವರಿಗೆ ನೀಡಲಾಗಿದೆ${dueStr}.`,
+    progressSummary: (code, customer, product, desc) =>
+      `${code} (${customer} - ${product}) ಸ್ಥಿತಿ: ${desc}.`,
+    deliverSummary: (code, customer, product) =>
+      `ಆರ್ಡರ್ ${code} (${customer} - ${product}) ಡೆಲಿವರಿ ಆಯಿತು ಎಂದು ಗುರುತಿಸಿ.`,
   },
   te: {
     lowConfidence: "స్పష్టంగా వినిపించలేదు. దయచేసి మళ్ళీ చెప్పండి.",
@@ -125,7 +172,17 @@ const TEMPLATES: Record<Lang, Phrases> = {
     languageSwitched: (langName) => `${langName} భాషకు మార్చాను.`,
     leaderOnlyAction: "కొత్త ఆర్డర్, పని కేటాయింపు, డెలివరీ మరియు పూర్తి సారాంశం లీడర్‌కు మాత్రమే. మీరు మీ పనులు చూడవచ్చు మరియు ప్రోగ్రెస్ అప్‌డేట్ చేయవచ్చు.",
     helpText: "కొత్త ఆర్డర్, పని కేటాయింపు, మీ పనులు లేదా వారం సారాంశం అడగవచ్చు.",
-    unknownText: "అర్థం కాలేదు. దಯచేసి మళ్ళీ చెప్పండి.",
+    unknownText: "అర్థం కాలేదు. దയచేసి మళ్ళీ చెప్పండి.",
+    forLabel: "కస్టమర్",
+    dueLabel: "తేదీ",
+    measurementsLabel: "కొలతలు",
+    assigningLabel: "పని",
+    assignSummary: (stage, code, customer, product, assignee, dueStr) =>
+      `${code} (${customer} - ${product}) ${stage} పనిని ${assignee} కు కేటాయించండి${dueStr}.`,
+    progressSummary: (code, customer, product, desc) =>
+      `${code} (${customer} - ${product}) అప్‌డేట్: ${desc}.`,
+    deliverSummary: (code, customer, product) =>
+      `ఆర్డర్ ${code} (${customer} - ${product}) డెలివరీ అయినట్లు గుర్తించండి.`,
   },
   ml: {
     lowConfidence: "വ്യക്തമായി കേട്ടില്ല. ദയവായി വീണ്ടും പറയൂ.",
@@ -147,6 +204,16 @@ const TEMPLATES: Record<Lang, Phrases> = {
     leaderOnlyAction: "പുതിയ ഓർഡർ, ജോലി ഏൽപ്പിക്കൽ, ഡെലിവറി, സംഗ്രഹം എന്നിവ ലീഡർക്ക് മാത്രമാണ്. നിങ്ങൾക്ക് നിങ്ങളുടെ ജോലികൾ കാണാനും പുരോഗതി അപ്‌ഡേറ്റ് ചെയ്യാനും കഴിയും.",
     helpText: "പുതിയ ഓർഡർ, ജോലി ഏൽപ്പിക്കൽ, നിങ്ങളുടെ ജോലികൾ, അല്ലെങ്കിൽ സംഗ്രഹം ചോദിക്കാം.",
     unknownText: "മനസ്സിലായില്ല. ദയവായി വീണ്ടും പറയൂ.",
+    forLabel: "ഉപഭോക്താവ്",
+    dueLabel: "തീയതി",
+    measurementsLabel: "അളവുകൾ",
+    assigningLabel: "ജോലി",
+    assignSummary: (stage, code, customer, product, assignee, dueStr) =>
+      `${code} (${customer} - ${product}) ${stage} ജോലി ${assignee}-ന് നൽകുക${dueStr}.`,
+    progressSummary: (code, customer, product, desc) =>
+      `${code} (${customer} - ${product}) അപ്‌ഡേറ്റ്: ${desc}.`,
+    deliverSummary: (code, customer, product) =>
+      `ഓർഡർ ${code} (${customer} - ${product}) ഡെലിവറി ചെയ്തതായി രേഖപ്പെടുത്തുക.`,
   },
 };
 

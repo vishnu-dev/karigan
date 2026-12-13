@@ -200,11 +200,11 @@ export function ChatScreen({
   const beginListeningRef = useRef<() => void>(() => {});
 
   const handleReplay = useCallback(
-    (text: string, lang: Lang) => {
+    (text: string) => {
       listenRef.current?.stop();
       void speakText({
         text,
-        lang,
+        lang: member.language,
         cloudTtsEnabled: cloudVoiceEnabled,
         speaker: ttsSpeaker,
         demoSessionId: demo?.demoSessionId,
@@ -213,7 +213,7 @@ export function ChatScreen({
         onNotice: (msg) => setNotice(msg),
       });
     },
-    [cloudVoiceEnabled, ttsSpeaker, demo?.demoSessionId],
+    [member.language, cloudVoiceEnabled, ttsSpeaker, demo?.demoSessionId],
   );
 
   const sendUtterance = useCallback(

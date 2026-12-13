@@ -139,21 +139,22 @@ async function findMatchingOrders(
   return scored.filter((s) => s.score === topScore).map((s) => s.order);
 }
 
-function buildCreateOrderReadback(draft: CreateOrderDraft): string {
+function buildCreateOrderReadback(draft: CreateOrderDraft, lang: Lang): string {
+  const t = getTemplates(lang);
   const parts: string[] = [];
   const qtyPrefix = draft.quantity > 1 ? `${draft.quantity} ` : "";
   const matPrefix = draft.materials ? `${draft.materials} ` : "";
-  parts.push(`${qtyPrefix}${matPrefix}${draft.product ?? "order"} for ${draft.customer ?? "customer"}`);
+  parts.push(`${qtyPrefix}${matPrefix}${draft.product ?? "order"} ${t.forLabel} ${draft.customer ?? "customer"}`);
   if (draft.measurements.length > 0) {
     const mStr = draft.measurements.map((m) => `${m.name} ${m.value}${m.unit ? ` ${m.unit}` : ""}`).join(", ");
-    parts.push(`measurements: ${mStr}`);
+    parts.push(`${t.measurementsLabel}: ${mStr}`);
   }
   if (draft.dueDate) {
-    parts.push(`due ${formatReadableDate(draft.dueDate)}`);
+    parts.push(`${t.dueLabel} ${formatReadableDate(draft.dueDate)}`);
   }
   if (draft.assignments.length > 0) {
-    const aStr = draft.assignments.map((a) => `${a.stage} to ${a.assigneeName ?? a.assigneeRaw}`).join(" and ");
-    parts.push(`assigning ${aStr}`);
+    const aStr = draft.assignments.map((a) => `${a.stage} → ${a.assigneeName ?? a.assigneeRaw}`).join(", ");
+    parts.push(`${t.assigningLabel} ${aStr}`);
   }
   return parts.join("; ") + ".";
 }
@@ -271,7 +272,7 @@ async function validateAndPromptCreateOrder(
   }
 
   draft.awaitingField = undefined;
-  const summary = buildCreateOrderReadback(draft);
+  const summary = buildCreateOrderReadback(draft, member.language);
   const card = buildDraftJobCard(draft);
   await store.setPendingAction({
     memberId: member.id,
@@ -489,7 +490,8 @@ async function prepareOrderAction(
       assigneeTeamId: resolved.teamId,
       dueDate: intent.due?.value.isoDate ?? order.due_date,
     };
-    const summary = `Assign ${draft.stage} for ${order.code} (${order.customer_name}'s ${order.product}) to ${draft.assigneeName}${draft.dueDate ? `, due ${formatReadableDate(draft.dueDate)}` : ""}.`;
+    const dueStr = draft.dueDate ? `, ${t.dueLabel} ${formatReadableDate(draft.dueDate)}` : "";
+    const summary = t.assignSummary(draft.stage, order.code, order.customer_name, order.product, draft.assigneeName, dueStr);
     const card: JobCardData = {
       type: "job_card",
       mode: "draft",
@@ -526,7 +528,7 @@ async function prepareOrderAction(
       updates: intent.updates.map((u) => ({ stage: u.stage, status: u.status })),
     };
     const desc = draft.updates.map((u) => `${u.stage ?? "task"} → ${u.status}`).join(", ");
-    const summary = `Update ${order.code} (${order.customer_name}'s ${order.product}): ${desc}.`;
+    const summary = t.progressSummary(order.code, order.customer_name, order.product, desc);
     const card: JobCardData = {
       type: "job_card",
       mode: "draft",
@@ -568,7 +570,7 @@ async function prepareOrderAction(
     customerName: order.customer_name,
     product: order.product,
   };
-  const summary = `Mark order ${order.code} (${order.customer_name}'s ${order.product}) as Delivered.`;
+  const summary = t.deliverSummary(order.code, order.customer_name, order.product);
   const card: JobCardData = {
     type: "job_card",
     mode: "draft",

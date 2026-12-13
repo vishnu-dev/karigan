@@ -1,6 +1,6 @@
 import { GoogleGenAI } from "@google/genai";
 import { normalizeAudioMimeType } from "./sarvam";
-import type { Lang } from "@/shared/types";
+import { LANG_LABELS, type Lang } from "@/shared/types";
 
 export const GEMINI_VOICES = [
   "Kore",
@@ -146,10 +146,17 @@ export async function synthesizeSpeechWithGemini(
     voiceOverride || process.env.GEMINI_TTS_VOICE?.trim() || "Kore",
   );
 
+  const langName = LANG_LABELS[lang]?.name ?? "English";
+  const cleanText = text.slice(0, 2500);
+  const ttsPrompt =
+    lang === "en"
+      ? cleanText
+      : `Speak the following naturally in ${langName}: ${cleanText}`;
+
   const res = await withTimeout(
     client.models.generateContent({
       model,
-      contents: text.slice(0, 2500),
+      contents: ttsPrompt,
       config: {
         responseModalities: ["AUDIO"],
         speechConfig: {
