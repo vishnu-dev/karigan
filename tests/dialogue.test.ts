@@ -1,22 +1,21 @@
 import { describe, expect, it, beforeEach } from "vitest";
-import type Database from "better-sqlite3";
-import { createDatabase } from "@/server/db/db";
 import { handleUtterance } from "@/server/agent/dialogue";
+import { MemoryStore } from "@/server/db/memoryStore";
 
 const FIXED_NOW = new Date("2026-11-30T10:00:00Z");
 
 describe("handleUtterance (dialogue manager)", () => {
-  let db: Database.Database;
+  let store: MemoryStore;
 
   beforeEach(() => {
-    db = createDatabase(":memory:", FIXED_NOW);
+    store = new MemoryStore(true, FIXED_NOW);
   });
 
   it("never writes to DB before spoken confirmation, then saves on 'yes'", async () => {
-    const beforeCount = (db.prepare("SELECT COUNT(*) as c FROM orders WHERE workshop_id = 'ws-tailoring'").get() as { c: number }).c;
+    const beforeCount = (await store.listOrders("ws-tailoring")).length;
 
     const draft = await handleUtterance(
-      db,
+      store,
       "mem-murugan",
       "New kurta for Kavitha, 38 inch chest, 42 inch length, ready by Thursday. Give cutting to Ramesh and stitching to Imran.",
       { confidence: 0.95, engine: "text", now: FIXED_NOW },
@@ -28,10 +27,10 @@ describe("handleUtterance (dialogue manager)", () => {
       expect(draft.card.customerName).toBe("Kavitha");
     }
 
-    const midCount = (db.prepare("SELECT COUNT(*) as c FROM orders WHERE workshop_id = 'ws-tailoring'").get() as { c: number }).c;
+    const midCount = (await store.listOrders("ws-tailoring")).length;
     expect(midCount).toBe(beforeCount);
 
-    const saved = await handleUtterance(db, "mem-murugan", "aamaa", {
+    const saved = await handleUtterance(store, "mem-murugan", "aamaa", {
       confidence: 0.95,
       engine: "text",
       now: FIXED_NOW,
@@ -40,16 +39,17 @@ describe("handleUtterance (dialogue manager)", () => {
     expect(saved.card?.type).toBe("job_card");
     if (saved.card?.type === "job_card") {
       expect(saved.card.mode).toBe("saved");
-      expect(saved.card.orderCode).toMatch(/^TL-\d{4}$/);
+      expect(saved.card.orderCode).toMatch(/^TL-\d+$/);
     }
 
-    const afterCount = (db.prepare("SELECT COUNT(*) as c FROM orders WHERE workshop_id = 'ws-tailoring'").get() as { c: number }).c;
+    const afterCount = (await store.listOrders("ws-tailoring")).length;
     expect(afterCount).toBe(beforeCount + 1);
+    expect(store.events.some((e) => e.event_type === "order.created")).toBe(true);
   });
 
   it("asks for measurement unit when given bare numbers", async () => {
     const res = await handleUtterance(
-      db,
+      store,
       "mem-murugan",
       "New kurta for Meera, 38 chest, 42 length, ready by Thursday.",
       { confidence: 0.95, engine: "text", now: FIXED_NOW },
@@ -58,8 +58,7 @@ describe("handleUtterance (dialogue manager)", () => {
     expect(res.card?.type).toBe("clarify");
     expect(res.text).toMatch(/inch|centimet|unit|இன்ச்|சென்டிமீட்டர்/i);
 
-    // Answering "inches" resolves the unit and moves to draft confirmation
-    const afterUnit = await handleUtterance(db, "mem-murugan", "inches", {
+    const afterUnit = await handleUtterance(store, "mem-murugan", "inches", {
       confidence: 0.95,
       engine: "text",
       now: FIXED_NOW,
@@ -72,14 +71,19 @@ describe("handleUtterance (dialogue manager)", () => {
   });
 
   it("asks 'which one?' when an order reference is ambiguous", async () => {
-    // Seed a second kurta for Meera so "Meera's kurta" matches 2 orders
-    db.prepare(
-      `INSERT INTO orders (id, workshop_id, customer_id, code, trade, product, specs, measurements, materials, quantity, due_date, status, priority, created_by, created_at, updated_at)
-       VALUES ('ord-tl-extra', 'ws-tailoring', 'cust-meera', 'TL-0099', 'tailoring', 'kurta', '{}', '[]', 'silk', 1, '2026-12-05', 'Assigned', 'normal', 'mem-murugan', ?, ?)`,
-    ).run(FIXED_NOW.toISOString(), FIXED_NOW.toISOString());
+    await store.createOrderWithTasks({
+      workshopId: "ws-tailoring",
+      customerName: "Meera",
+      product: "kurta",
+      trade: "tailoring",
+      quantity: 1,
+      dueDate: "2026-12-05",
+      createdByMemberId: "mem-murugan",
+      now: FIXED_NOW,
+    });
 
     const res = await handleUtterance(
-      db,
+      store,
       "mem-murugan",
       "Mark Meera's kurta delivered",
       { confidence: 0.95, engine: "text", now: FIXED_NOW },
@@ -91,9 +95,9 @@ describe("handleUtterance (dialogue manager)", () => {
     }
   });
 
-  it("re-prompts and changes nothing when confidence is low or speaker mismatches", async () => {
+  it("re-prompts and changes nothing when confidence is low", async () => {
     const resLow = await handleUtterance(
-      db,
+      store,
       "mem-murugan",
       "New kurta for Meera",
       { confidence: 0.35, engine: "webspeech", now: FIXED_NOW },
@@ -101,21 +105,31 @@ describe("handleUtterance (dialogue manager)", () => {
     expect(resLow.card).toBeNull();
     expect(resLow.nluEngine).toBe("gate");
     expect(resLow.text).toMatch(/hear|repeat|quiet|clear|கேட்கவில்லை/i);
+  });
 
-    const resSpeaker = await handleUtterance(
-      db,
+  it("enforces RBAC: blocks worker from leader-only actions (create_order, summary, deliver)", async () => {
+    const resCreate = await handleUtterance(
+      store,
       "mem-ramesh",
-      "cutting done",
-      { confidence: 0.9, engine: "sarvam", speakerMatch: false, now: FIXED_NOW },
+      "New kurta for Kavitha, 38 inch chest, due Thursday",
+      { confidence: 0.95, engine: "text", now: FIXED_NOW },
     );
-    expect(resSpeaker.card).toBeNull();
-    expect(resSpeaker.nluEngine).toBe("gate");
-    expect(resSpeaker.text.toLowerCase()).toMatch(/voice|குரல்|ramesh/);
+    expect(resCreate.nluEngine).toBe("gate");
+    expect(resCreate.card).toBeNull();
+
+    const resSummary = await handleUtterance(
+      store,
+      "mem-ramesh",
+      "Give me the weekly summary",
+      { confidence: 0.95, engine: "text", now: FIXED_NOW },
+    );
+    expect(resSummary.nluEngine).toBe("gate");
+    expect(resSummary.card).toBeNull();
   });
 
   it("asks for clarification when an unknown worker name is given", async () => {
     const res = await handleUtterance(
-      db,
+      store,
       "mem-murugan",
       "New kurta for Meera, 38 inch chest, due Thursday. Give cutting to Zorgon.",
       { confidence: 0.95, engine: "text", now: FIXED_NOW },
@@ -128,7 +142,7 @@ describe("handleUtterance (dialogue manager)", () => {
   });
 
   it("returns weekly summary matching seeded DB counts", async () => {
-    const res = await handleUtterance(db, "mem-venkatesh", "Give me the weekly summary", {
+    const res = await handleUtterance(store, "mem-venkatesh", "Give me the weekly summary", {
       confidence: 0.95,
       engine: "text",
       now: FIXED_NOW,
@@ -144,13 +158,13 @@ describe("handleUtterance (dialogue manager)", () => {
 
   it("patches a pending draft on correction before saving", async () => {
     await handleUtterance(
-      db,
+      store,
       "mem-murugan",
       "New kurta for Kavitha, 38 inch chest, 42 inch length, ready by Thursday.",
       { confidence: 0.95, engine: "text", now: FIXED_NOW },
     );
 
-    const patched = await handleUtterance(db, "mem-murugan", "no, 40 inch chest", {
+    const patched = await handleUtterance(store, "mem-murugan", "no, 40 inch chest", {
       confidence: 0.95,
       engine: "text",
       now: FIXED_NOW,

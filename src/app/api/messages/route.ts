@@ -1,34 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getDb } from "@/server/db/db";
-import type { ChatMessage, Lang, MessageCard } from "@/shared/types";
-
-interface RawMsg {
-  id: string;
-  workshop_id: string;
-  member_id: string;
-  role: "user" | "assistant";
-  text: string;
-  card: string | null;
-  language: Lang;
-  confidence: number | null;
-  stt_engine: string | null;
-  created_at: string;
-}
+import { isActiveSession, resolveSession } from "@/server/auth/session";
 
 export async function GET(req: NextRequest) {
-  const memberId = req.nextUrl.searchParams.get("memberId");
-  if (!memberId) {
-    return NextResponse.json({ error: "memberId is required" }, { status: 400 });
+  const session = await resolveSession(req);
+  if (!isActiveSession(session)) {
+    return NextResponse.json({ error: "Authentication required" }, { status: 401 });
   }
-  const db = getDb();
-  const rows = db
-    .prepare("SELECT * FROM messages WHERE member_id = ? ORDER BY created_at ASC, rowid ASC LIMIT 100")
-    .all(memberId) as RawMsg[];
 
-  const messages: ChatMessage[] = rows.map((r) => ({
-    ...r,
-    card: r.card ? (JSON.parse(r.card) as MessageCard) : null,
-  }));
+  const limitRaw = Number(req.nextUrl.searchParams.get("limit") || 50);
+  const limit = Number.isFinite(limitRaw) ? Math.min(Math.max(limitRaw, 1), 100) : 50;
+  const before = req.nextUrl.searchParams.get("before") || undefined;
 
-  return NextResponse.json({ messages });
+  const page = await session.store.listMessages(session.member.id, { limit, before });
+  return NextResponse.json(page);
 }

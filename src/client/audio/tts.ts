@@ -23,6 +23,7 @@ export async function speakText(opts: {
   lang: Lang;
   sarvamEnabled: boolean;
   speaker?: string;
+  demoSessionId?: string | null;
   onStart?: () => void;
   onEnd?: () => void;
   onNotice?: (msg: string) => void;
@@ -38,9 +39,13 @@ export async function speakText(opts: {
       const cacheKey = `${opts.lang}:${opts.speaker ?? "default"}:${opts.text.slice(0, 200)}`;
       let url = ttsCache.get(cacheKey);
       if (!url) {
+        const headers: Record<string, string> = { "Content-Type": "application/json" };
+        if (opts.demoSessionId) {
+          headers["x-karigan-demo-session"] = opts.demoSessionId;
+        }
         const res = await fetch("/api/tts", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers,
           body: JSON.stringify({ text: opts.text, lang: opts.lang, speaker: opts.speaker }),
         });
         if (!res.ok) throw new Error(`TTS HTTP ${res.status}`);

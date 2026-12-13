@@ -1,14 +1,34 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { buildApiHeaders, type DemoContextHeaders } from "@/client/api";
+import { AuthScreen } from "@/components/AuthScreen";
 import { ChatScreen, type HealthInfo } from "@/components/ChatScreen";
+import { OnboardingScreen } from "@/components/OnboardingScreen";
 import { PersonaPicker, type WorkshopWithRoster } from "@/components/PersonaPicker";
-import type { Lang, Member } from "@/shared/types";
+import type { Lang, Member, UsageQuotaInfo } from "@/shared/types";
 
-const STORAGE_KEY = "karigan_persona_v1";
+const DEMO_STORAGE_KEY = "karigan_demo_sandbox_v2";
+
+function createDemoSessionId(): string {
+  const rand = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+  return `demo_${rand}`;
+}
+
+interface SessionPayload {
+  mode: "unauthenticated" | "needs_onboarding" | "authenticated" | "demo";
+  supabaseConfigured?: boolean;
+  supabaseUrl?: string | null;
+  supabasePublishableKey?: string | null;
+  demoEnabled?: boolean;
+  phone?: string | null;
+  workshop?: WorkshopWithRoster;
+  member?: Member;
+  usage?: UsageQuotaInfo | null;
+  demoWorkshops?: WorkshopWithRoster[];
+}
 
 export default function HomePage() {
-  const [workshops, setWorkshops] = useState<WorkshopWithRoster[]>([]);
   const [health, setHealth] = useState<HealthInfo>({
     sarvam: false,
     gemini: false,
@@ -17,84 +37,106 @@ export default function HomePage() {
     defaultSpeaker: "priya",
     speakers: [],
   });
-  const [activeIds, setActiveIds] = useState<{ workshopId: string; memberId: string } | null>(null);
+  const [session, setSession] = useState<SessionPayload | null>(null);
+  const [demo, setDemo] = useState<DemoContextHeaders | null>(null);
+  const [pickingDemoPersona, setPickingDemoPersona] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  const loadBootstrap = useCallback(async () => {
+  const loadBootstrap = useCallback(async (demoOverride?: DemoContextHeaders | null) => {
+    const activeDemo = demoOverride !== undefined ? demoOverride : demo;
     const [sessRes, healthRes] = await Promise.all([
-      fetch("/api/session"),
+      fetch("/api/session", { headers: buildApiHeaders(activeDemo) }),
       fetch("/api/health"),
     ]);
-    const sessData = (await sessRes.json()) as { workshops?: WorkshopWithRoster[] };
+    const sessData = (await sessRes.json()) as SessionPayload;
     const healthData = (await healthRes.json()) as HealthInfo;
-    const list = sessData.workshops ?? [];
-    setWorkshops(list);
+    setSession(sessData);
     setHealth(healthData);
+    setLoading(false);
+  }, [demo]);
 
+  useEffect(() => {
+    let savedDemo: DemoContextHeaders | null = null;
     try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved) as { workshopId: string; memberId: string };
-        const ws = list.find((w) => w.id === parsed.workshopId);
-        if (ws && ws.members.some((m) => m.id === parsed.memberId)) {
-          setActiveIds(parsed);
-        }
+      const raw = localStorage.getItem(DEMO_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as DemoContextHeaders;
+        if (parsed.demoSessionId) savedDemo = parsed;
       }
     } catch {
       // ignore storage errors
     }
-    setLoading(false);
+    if (savedDemo) {
+      setDemo(savedDemo);
+      void loadBootstrap(savedDemo);
+    } else {
+      void loadBootstrap(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
-    void loadBootstrap();
-  }, [loadBootstrap]);
-
-  const handleSelectPersona = useCallback(
-    async (workshopId: string, memberId: string, lang?: Lang) => {
-      if (lang) {
-        await fetch("/api/session", {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ memberId, language: lang }),
-        });
-        setWorkshops((prev) =>
-          prev.map((w) =>
-            w.id !== workshopId
-              ? w
-              : {
-                  ...w,
-                  members: w.members.map((m) => (m.id === memberId ? { ...m, language: lang } : m)),
-                },
-          ),
-        );
-      }
-      const next = { workshopId, memberId };
-      setActiveIds(next);
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // ignore
-      }
-    },
-    [],
-  );
-
-  const handleSwitchSpeaker = () => {
-    setActiveIds(null);
+  const handleStartDemo = () => {
+    const nextDemo: DemoContextHeaders = {
+      demoSessionId: createDemoSessionId(),
+      demoMemberId: "mem-murugan",
+    };
+    setDemo(nextDemo);
+    setPickingDemoPersona(true);
     try {
-      localStorage.removeItem(STORAGE_KEY);
+      localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(nextDemo));
     } catch {
       // ignore
     }
+    void loadBootstrap(nextDemo);
   };
+
+  const handleExitDemo = () => {
+    setDemo(null);
+    setPickingDemoPersona(false);
+    try {
+      localStorage.removeItem(DEMO_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+    void loadBootstrap(null);
+  };
+
+  const handleSelectDemoPersona = useCallback(
+    async (_workshopId: string, memberId: string, lang?: Lang) => {
+      if (!demo) return;
+      const nextDemo: DemoContextHeaders = { demoSessionId: demo.demoSessionId, demoMemberId: memberId };
+      setDemo(nextDemo);
+      try {
+        localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(nextDemo));
+      } catch {
+        // ignore
+      }
+      if (lang) {
+        await fetch("/api/session", {
+          method: "PATCH",
+          headers: buildApiHeaders(nextDemo, { "Content-Type": "application/json" }),
+          body: JSON.stringify({ language: lang }),
+        });
+      }
+      setPickingDemoPersona(false);
+      await loadBootstrap(nextDemo);
+    },
+    [demo, loadBootstrap],
+  );
 
   const handleResetDemo = async () => {
-    await fetch("/api/reset", { method: "POST" });
-    await loadBootstrap();
+    if (!demo) return;
+    await fetch("/api/reset", { method: "POST", headers: buildApiHeaders(demo) });
+    await loadBootstrap(demo);
   };
 
-  if (loading) {
+  const handleSignOut = async () => {
+    await fetch("/api/auth/logout", { method: "POST" });
+    setDemo(null);
+    await loadBootstrap(null);
+  };
+
+  if (loading || !session) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center gap-3 p-6 text-center bg-[#faf7f2]">
         <div className="w-10 h-10 rounded-full border-4 border-indigo-900 border-t-saffron-500 animate-spin" />
@@ -103,46 +145,71 @@ export default function HomePage() {
     );
   }
 
-  const activeWorkshop = activeIds ? workshops.find((w) => w.id === activeIds.workshopId) : null;
-  const activeMember = activeWorkshop?.members.find((m) => m.id === activeIds?.memberId) ?? null;
+  if (session.mode === "unauthenticated") {
+    return (
+      <AuthScreen
+        supabaseConfigured={Boolean(session.supabaseConfigured)}
+        supabaseUrl={session.supabaseUrl ?? null}
+        supabasePublishableKey={session.supabasePublishableKey ?? null}
+        demoEnabled={Boolean(session.demoEnabled)}
+        onAuthenticated={() => loadBootstrap(null)}
+        onStartDemo={handleStartDemo}
+      />
+    );
+  }
 
-  if (!activeWorkshop || !activeMember) {
+  if (session.mode === "needs_onboarding") {
+    return (
+      <OnboardingScreen
+        phone={session.phone ?? null}
+        onCreated={() => loadBootstrap(null)}
+        onSignOut={handleSignOut}
+      />
+    );
+  }
+
+  if (session.mode === "demo" && pickingDemoPersona && session.demoWorkshops) {
     return (
       <PersonaPicker
-        workshops={workshops}
+        workshops={session.demoWorkshops}
         health={health}
-        onSelect={(wsId, memId, lang) => void handleSelectPersona(wsId, memId, lang)}
+        onSelect={(wsId, memId, lang) => void handleSelectDemoPersona(wsId, memId, lang)}
+      />
+    );
+  }
+
+  if (!session.workshop || !session.member) {
+    return (
+      <AuthScreen
+        supabaseConfigured={Boolean(health.supabaseConfigured)}
+        onAuthenticated={() => loadBootstrap(null)}
+        onStartDemo={handleStartDemo}
       />
     );
   }
 
   return (
     <ChatScreen
-      workshop={activeWorkshop}
-      member={activeMember}
+      workshop={session.workshop}
+      member={session.member}
       health={health}
-      onSwitchSpeaker={handleSwitchSpeaker}
-      onSelectPersona={handleSelectPersona}
+      usage={session.usage ?? null}
+      demo={session.mode === "demo" ? demo : null}
+      onSwitchSpeaker={session.mode === "demo" ? () => setPickingDemoPersona(true) : undefined}
+      onSelectPersona={session.mode === "demo" ? handleSelectDemoPersona : undefined}
       onWorkshopUpdated={(patch) =>
-        setWorkshops((prev) =>
-          prev.map((w) => (w.id === activeWorkshop.id ? { ...w, ...patch } : w)),
+        setSession((prev) =>
+          prev?.workshop ? { ...prev, workshop: { ...prev.workshop, ...patch } } : prev,
         )
       }
       onMemberUpdated={(patch: Partial<Member>) =>
-        setWorkshops((prev) =>
-          prev.map((w) =>
-            w.id !== activeWorkshop.id
-              ? w
-              : {
-                  ...w,
-                  members: w.members.map((m) =>
-                    m.id === activeMember.id ? { ...m, ...patch } : m,
-                  ),
-                },
-          ),
+        setSession((prev) =>
+          prev?.member ? { ...prev, member: { ...prev.member, ...patch } } : prev,
         )
       }
       onResetDemo={handleResetDemo}
+      onExitDemo={handleExitDemo}
+      onSignOut={handleSignOut}
     />
   );
 }

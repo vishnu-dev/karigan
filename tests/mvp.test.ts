@@ -1,0 +1,98 @@
+import { describe, expect, it } from "vitest";
+import { MemoryStore } from "@/server/db/memoryStore";
+import { getTodayIso, resolveDateExpr } from "@/server/nlu/dates";
+import { checkRateLimit } from "@/server/security/rateLimit";
+import { isSupportedAudioMime, isValidSarvamSpeaker } from "@/server/speech/sarvam";
+import { buildWhatsAppOrderUrl, normalizePhoneE164 } from "@/shared/phone";
+
+describe("MVP Production Hardening", () => {
+  it("resolves IST (Asia/Kolkata) dates accurately even between 00:00 and 05:30 IST", () => {
+    // 2026-12-01 20:00 UTC === 2026-12-02 01:30 IST (Wednesday)
+    const lateUtc = new Date("2026-12-01T20:00:00Z");
+    expect(getTodayIso(lateUtc, "Asia/Kolkata")).toBe("2026-12-02");
+    expect(resolveDateExpr("ready today", lateUtc, "Asia/Kolkata")?.isoDate).toBe("2026-12-02");
+    expect(resolveDateExpr("due tomorrow", lateUtc, "Asia/Kolkata")?.isoDate).toBe("2026-12-03");
+  });
+
+  it("matches native Indian script weekday names (Unicode boundaries)", () => {
+    // Monday 2026-11-30 IST -> Friday is 2026-12-04, Thursday is 2026-12-03
+    const monday = new Date("2026-11-30T06:00:00Z");
+    expect(resolveDateExpr("வெள்ளி டெலிவரி", monday)?.isoDate).toBe("2026-12-04");
+    expect(resolveDateExpr("शुक्रवार को", monday)?.isoDate).toBe("2026-12-04");
+    expect(resolveDateExpr("ಗುರುವಾರ", monday)?.isoDate).toBe("2026-12-03");
+    expect(resolveDateExpr("శుక్రవారం", monday)?.isoDate).toBe("2026-12-04");
+    expect(resolveDateExpr("വെള്ളി", monday)?.isoDate).toBe("2026-12-04");
+  });
+
+  it("normalizes Indian phone numbers to E.164 and builds localized WhatsApp wa.me links", () => {
+    expect(normalizePhoneE164("98400 12345")).toBe("+919840012345");
+    expect(normalizePhoneE164("09840012345")).toBe("+919840012345");
+    expect(normalizePhoneE164("+91 98400-12345")).toBe("+919840012345");
+    expect(normalizePhoneE164("12345")).toBeNull();
+
+    const url = buildWhatsAppOrderUrl({
+      phone: "9840012345",
+      customerName: "Kavitha",
+      product: "kurta",
+      orderCode: "TL-105",
+      workshopName: "Sri Murugan Tailors",
+      status: "Completed",
+      lang: "ta",
+    });
+    expect(url).toContain("https://wa.me/919840012345?text=");
+    expect(decodeURIComponent(url!)).toContain("TL-105");
+    expect(decodeURIComponent(url!)).toContain("வணக்கம் Kavitha");
+  });
+
+  it("paginates messages newest-first so messages beyond 100 are never hidden", async () => {
+    const store = new MemoryStore(true);
+    for (let i = 1; i <= 120; i++) {
+      await store.saveMessage({
+        workshopId: "ws-tailoring",
+        memberId: "mem-murugan",
+        role: "user",
+        text: `msg-${i}`,
+        card: null,
+        language: "en",
+        confidence: 1,
+        sttEngine: "text",
+        now: new Date(Date.UTC(2026, 10, 30, 10, 0, i)),
+      });
+    }
+
+    const page1 = await store.listMessages("mem-murugan", { limit: 50 });
+    expect(page1.messages).toHaveLength(50);
+    expect(page1.messages[0].text).toBe("msg-71");
+    expect(page1.messages[49].text).toBe("msg-120");
+    expect(page1.hasMore).toBe(true);
+    expect(page1.nextCursor).toBe(page1.messages[0].id);
+
+    const page2 = await store.listMessages("mem-murugan", { limit: 50, before: page1.nextCursor! });
+    expect(page2.messages).toHaveLength(50);
+    expect(page2.messages[0].text).toBe("msg-21");
+    expect(page2.messages[49].text).toBe("msg-70");
+    expect(page2.hasMore).toBe(true);
+  });
+
+  it("enforces daily workshop quotas and burst rate limiting", async () => {
+    const store = new MemoryStore(true);
+    const u0 = await store.getDailyUsage("ws-tailoring", "2026-11-30");
+    expect(u0.sttCalls).toBe(0);
+    const u1 = await store.incrementDailyUsage("ws-tailoring", "2026-11-30", "stt");
+    expect(u1.sttCalls).toBe(1);
+    expect(u1.remaining).toBe(u0.dailyAiLimit - 1);
+
+    const key = `test-rl-${Date.now()}`;
+    expect(checkRateLimit(key, 2, 60_000, 1000).allowed).toBe(true);
+    expect(checkRateLimit(key, 2, 60_000, 2000).allowed).toBe(true);
+    expect(checkRateLimit(key, 2, 60_000, 3000).allowed).toBe(false);
+  });
+
+  it("validates Sarvam speaker allowlist and audio MIME types", () => {
+    expect(isValidSarvamSpeaker("priya")).toBe(true);
+    expect(isValidSarvamSpeaker("unknown_voice")).toBe(false);
+    expect(isSupportedAudioMime("audio/webm;codecs=opus")).toBe(true);
+    expect(isSupportedAudioMime("audio/mp4")).toBe(true);
+    expect(isSupportedAudioMime("application/javascript")).toBe(false);
+  });
+});

@@ -1,8 +1,7 @@
 "use client";
 
-import { LANG_LABELS, type Lang, type VoiceProfile } from "@/shared/types";
+import { LANG_LABELS, type Lang } from "@/shared/types";
 import { createAudioPipeline, isMicAvailable } from "./pipeline";
-import { buildVoiceProfile, extractVoiceFeatures, verifySpeaker } from "./speakerProfile";
 import { startVad } from "./vad";
 
 export interface SttResult {
@@ -10,7 +9,6 @@ export interface SttResult {
   confidence: number;
   engine: "sarvam" | "webspeech";
   snrDb?: number;
-  speakerMatch?: boolean;
   notice?: string;
 }
 
@@ -55,6 +53,28 @@ export function isWebSpeechSupported(): boolean {
   return getSpeechRecognitionCtor() !== null;
 }
 
+export function pickSupportedAudioMimeType(): string | undefined {
+  if (typeof MediaRecorder === "undefined" || typeof MediaRecorder.isTypeSupported !== "function") {
+    return undefined;
+  }
+  const candidates = [
+    "audio/webm;codecs=opus",
+    "audio/webm",
+    "audio/mp4;codecs=mp4a.40.2",
+    "audio/mp4",
+    "audio/ogg;codecs=opus",
+    "audio/ogg",
+  ];
+  return candidates.find((mime) => MediaRecorder.isTypeSupported(mime));
+}
+
+function extensionForMime(mime: string): string {
+  if (mime.includes("mp4") || mime.includes("m4a")) return "m4a";
+  if (mime.includes("ogg")) return "ogg";
+  if (mime.includes("wav")) return "wav";
+  return "webm";
+}
+
 export interface ListenHandle {
   stop: () => void;
 }
@@ -62,13 +82,14 @@ export interface ListenHandle {
 export function startListening(opts: {
   sarvamEnabled: boolean;
   lang: Lang;
-  workshopId: string;
-  voiceProfile: VoiceProfile | null;
+  demoSessionId?: string | null;
   onLevel: (level: number) => void;
   onInterim: (text: string) => void;
   onStateChange: (state: "listening" | "thinking") => void;
   onResult: (res: SttResult) => void;
   onError: (msg: string) => void;
+  onNotice?: (msg: string) => void;
+  onFallbackToBrowser?: () => void;
   onIdleTimeout?: () => void;
 }): ListenHandle {
   const micCheck = isMicAvailable();
@@ -78,7 +99,7 @@ export function startListening(opts: {
   }
 
   // Sarvam mode: DSP + VAD + MediaRecorder -> /api/transcribe
-  if (opts.sarvamEnabled) {
+  if (opts.sarvamEnabled && typeof MediaRecorder !== "undefined") {
     let cancelled = false;
     let stopInner: (() => void) | null = null;
 
@@ -89,24 +110,18 @@ export function startListening(opts: {
           pipeline.stop();
           return;
         }
-        const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
-          ? "audio/webm;codecs=opus"
-          : "audio/webm";
-        const recorder = new MediaRecorder(pipeline.processedStream, { mimeType });
+        const preferredMime = pickSupportedAudioMimeType();
+        const recorder = preferredMime
+          ? new MediaRecorder(pipeline.processedStream, { mimeType: preferredMime })
+          : new MediaRecorder(pipeline.processedStream);
         const chunks: Blob[] = [];
-        const voiceFrames: Array<{ f0: number | null; centroid: number; bands: number[] }> = [];
 
         recorder.ondataavailable = (ev) => {
           if (ev.data.size > 0) chunks.push(ev.data);
         };
 
-        const frameTimer = window.setInterval(() => {
-          voiceFrames.push(extractVoiceFeatures(pipeline.analyser, pipeline.context.sampleRate));
-        }, 120);
-
         let finalSnr = 12;
         const finishRecording = () => {
-          window.clearInterval(frameTimer);
           vad.stop();
           if (recorder.state !== "inactive") recorder.stop();
         };
@@ -115,38 +130,41 @@ export function startListening(opts: {
           pipeline.stop();
           if (cancelled) return;
           opts.onStateChange("thinking");
-          const cleanMime = mimeType.split(";")[0] || "audio/webm";
+          const rawMime = recorder.mimeType || preferredMime || "audio/webm";
+          const cleanMime = rawMime.split(";")[0] || "audio/webm";
           const blob = new Blob(chunks, { type: cleanMime });
           if (blob.size < 400) {
             opts.onError("No speech detected. Try speaking closer to the mic.");
             return;
           }
 
-          let speakerMatch: boolean | undefined = undefined;
-          if (opts.voiceProfile && voiceFrames.length > 3) {
-            const candidate = buildVoiceProfile(voiceFrames);
-            speakerMatch = verifySpeaker(opts.voiceProfile, candidate).match;
-          }
-
           try {
             const fd = new FormData();
-            fd.append("audio", blob, "utterance.webm");
+            fd.append("audio", blob, `utterance.${extensionForMime(cleanMime)}`);
             fd.append("lang", "auto");
-            fd.append("workshopId", opts.workshopId);
 
-            const res = await fetch("/api/transcribe", { method: "POST", body: fd });
-            const data = (await res.json()) as {
+            const headers: HeadersInit = {};
+            if (opts.demoSessionId) {
+              headers["x-karigan-demo-session"] = opts.demoSessionId;
+            }
+
+            const res = await fetch("/api/transcribe", { method: "POST", body: fd, headers });
+            const data = (await res.json().catch(() => ({}))) as {
               text?: string;
               languageProb?: number | null;
               error?: string;
+              fallbackToBrowser?: boolean;
             };
             if (!res.ok) {
+              if (data.fallbackToBrowser) {
+                opts.onNotice?.(data.error ?? "Cloud speech temporarily unavailable — switching to browser speech.");
+                opts.onFallbackToBrowser?.();
+              }
               opts.onError(data.error ?? "Transcription failed");
               return;
             }
             const transcript = (data.text ?? "").trim();
             const langProb = data.languageProb ?? 0.85;
-            // Combine heuristic confidence signals since Sarvam returns language_probability, not word confidence
             const snrPenalty = finalSnr < 5 ? 0.35 : 0;
             const lenPenalty = transcript.length < 2 ? 0.5 : 0;
             const confidence = Math.max(0.1, Math.min(1, langProb - snrPenalty - lenPenalty));
@@ -156,7 +174,6 @@ export function startListening(opts: {
               confidence,
               engine: "sarvam",
               snrDb: finalSnr,
-              speakerMatch,
             });
           } catch {
             opts.onError("Network error while transcribing. Please retry.");
@@ -171,7 +188,6 @@ export function startListening(opts: {
           },
           onMaxSilence: () => {
             cancelled = true;
-            window.clearInterval(frameTimer);
             if (recorder.state !== "inactive") recorder.stop();
             pipeline.stop();
             opts.onIdleTimeout?.();
@@ -194,10 +210,10 @@ export function startListening(opts: {
     };
   }
 
-  // Browser Web Speech API mode (no key)
+  // Browser Web Speech API mode (outage fallback / no key)
   const Ctor = getSpeechRecognitionCtor();
   if (!Ctor) {
-    opts.onError("Browser speech recognition is not supported here (Chrome/Edge required without Sarvam key). Use text input or Demo Journey.");
+    opts.onError("Browser speech recognition is not supported here (Chrome/Edge required without Sarvam). Use text input.");
     return { stop: () => {} };
   }
 

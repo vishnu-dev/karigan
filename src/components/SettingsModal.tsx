@@ -1,82 +1,43 @@
 "use client";
 
 import { useState } from "react";
-import { Mic, RotateCcw, ShieldAlert, X } from "lucide-react";
-import { createAudioPipeline } from "@/client/audio/pipeline";
-import { buildVoiceProfile, extractVoiceFeatures } from "@/client/audio/speakerProfile";
-import type { MeasurementUnit, Member, VoiceProfile, Workshop } from "@/shared/types";
+import { LogOut, RotateCcw, ShieldAlert, X } from "lucide-react";
+import { getUi } from "@/shared/i18n/ui";
+import type { MeasurementUnit, Member, UsageQuotaInfo, Workshop } from "@/shared/types";
 
 export function SettingsModal({
   workshop,
   member,
   health,
+  usage,
+  isDemo,
   handsFree,
-  wakeWordEnabled,
   ttsSpeaker,
   onToggleHandsFree,
-  onToggleWakeWord,
   onChangeSpeaker,
   onUnitChange,
-  onVoiceProfileSaved,
   onResetDemo,
+  onExitDemo,
+  onSignOut,
   onClose,
 }: {
   workshop: Workshop;
   member: Member;
   health: { sarvam: boolean; gemini: boolean; speakers: string[]; sttModel: string; ttsModel: string };
+  usage: UsageQuotaInfo | null;
+  isDemo: boolean;
   handsFree: boolean;
-  wakeWordEnabled: boolean;
   ttsSpeaker: string;
   onToggleHandsFree: (v: boolean) => void;
-  onToggleWakeWord: (v: boolean) => void;
   onChangeSpeaker: (s: string) => void;
   onUnitChange: (unit: MeasurementUnit) => void;
-  onVoiceProfileSaved: (profile: VoiceProfile | null) => void;
   onResetDemo: () => Promise<void>;
+  onExitDemo: () => void;
+  onSignOut: () => Promise<void>;
   onClose: () => void;
 }) {
-  const [enrolling, setEnrolling] = useState(false);
-  const [enrollMsg, setEnrollMsg] = useState<string | null>(null);
+  const ui = getUi(member.language);
   const [resetting, setResetting] = useState(false);
-
-  const handleEnrollVoice = async () => {
-    setEnrolling(true);
-    setEnrollMsg("Recording 5 seconds... Please read aloud: 'Karigan, check my orders for today.'");
-    try {
-      const pipeline = await createAudioPipeline();
-      const frames: Array<{ f0: number | null; centroid: number; bands: number[] }> = [];
-      const interval = window.setInterval(() => {
-        frames.push(extractVoiceFeatures(pipeline.analyser, pipeline.context.sampleRate));
-      }, 100);
-
-      await new Promise((r) => setTimeout(r, 5000));
-      window.clearInterval(interval);
-      pipeline.stop();
-
-      const profile = buildVoiceProfile(frames);
-      await fetch("/api/session", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ memberId: member.id, voiceProfile: profile }),
-      });
-      onVoiceProfileSaved(profile);
-      setEnrollMsg(`Voice profile saved (median pitch ~${profile.medianF0} Hz).`);
-    } catch (err) {
-      setEnrollMsg(err instanceof Error ? err.message : "Could not record voice profile.");
-    } finally {
-      setEnrolling(false);
-    }
-  };
-
-  const handleClearVoice = async () => {
-    await fetch("/api/session", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ memberId: member.id, voiceProfile: null }),
-    });
-    onVoiceProfileSaved(null);
-    setEnrollMsg("Voice profile cleared.");
-  };
 
   const handleReset = async () => {
     setResetting(true);
@@ -85,11 +46,14 @@ export function SettingsModal({
     onClose();
   };
 
+  const usedCount = usage ? Math.max(0, usage.dailyAiLimit - usage.remaining) : 0;
+  const pctUsed = usage && usage.dailyAiLimit > 0 ? Math.min(100, Math.round((usedCount / usage.dailyAiLimit) * 100)) : 0;
+
   return (
     <div className="absolute inset-0 z-40 bg-black/45 flex flex-col justify-end">
       <div className="bg-[#faf7f2] rounded-t-3xl max-h-[88dvh] flex flex-col shadow-2xl">
         <div className="flex items-center justify-between px-4 py-3.5 border-b border-stone-200">
-          <h3 className="font-bold text-base text-indigo-950">Settings &amp; Engines</h3>
+          <h3 className="font-bold text-base text-indigo-950">{ui.settings}</h3>
           <button
             type="button"
             onClick={onClose}
@@ -101,6 +65,31 @@ export function SettingsModal({
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs">
+          {/* Daily Quota Meter */}
+          {usage && (
+            <section className="rounded-2xl bg-white border border-stone-200 p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <h4 className="font-bold text-stone-900 uppercase tracking-wide text-[11px]">
+                  {ui.quotaLabel}
+                </h4>
+                <span className="font-bold text-indigo-900">
+                  {usage.remaining} / {usage.dailyAiLimit} left
+                </span>
+              </div>
+              <div className="h-2 rounded-full bg-stone-100 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all ${
+                    pctUsed >= 90 ? "bg-rose-500" : pctUsed >= 70 ? "bg-amber-500" : "bg-emerald-500"
+                  }`}
+                  style={{ width: `${pctUsed}%` }}
+                />
+              </div>
+              <p className="text-[11px] text-stone-500">
+                If daily cloud quota is reached, Karigan seamlessly falls back to browser speech &amp; built-in rules.
+              </p>
+            </section>
+          )}
+
           {/* Engine status */}
           <section className="rounded-2xl bg-white border border-stone-200 p-3 space-y-2">
             <h4 className="font-bold text-stone-900 uppercase tracking-wide text-[11px]">
@@ -112,7 +101,7 @@ export function SettingsModal({
                 <div className="text-stone-500">
                   {health.sarvam
                     ? `Sarvam ${health.sttModel} (codemix) + ${health.ttsModel}`
-                    : "SARVAM_API_KEY not set — using browser speech recognition and voices"}
+                    : "Using browser speech recognition and voices (fallback)"}
                 </div>
               </div>
               <span
@@ -120,7 +109,7 @@ export function SettingsModal({
                   health.sarvam ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"
                 }`}
               >
-                {health.sarvam ? "Sarvam" : "Key not set"}
+                {health.sarvam ? "Sarvam" : "Fallback"}
               </span>
             </div>
 
@@ -130,7 +119,7 @@ export function SettingsModal({
                 <div className="text-stone-500">
                   {health.gemini
                     ? "Gemini structured JSON extraction (with rule fallback)"
-                    : "GEMINI_API_KEY not set — using built-in multilingual rule parser"}
+                    : "Built-in multilingual rule parser"}
                 </div>
               </div>
               <span
@@ -138,14 +127,14 @@ export function SettingsModal({
                   health.gemini ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"
                 }`}
               >
-                {health.gemini ? "Gemini" : "Key not set"}
+                {health.gemini ? "Gemini" : "Rules"}
               </span>
             </div>
 
             {health.sarvam && health.speakers.length > 0 && (
               <div className="pt-2 border-t border-stone-100">
                 <label className="block font-semibold text-stone-800 mb-1">
-                  Sarvam TTS Speaker
+                  Sarvam TTS Voice
                 </label>
                 <select
                   value={ttsSpeaker}
@@ -162,45 +151,8 @@ export function SettingsModal({
             )}
           </section>
 
-          {/* Voice enrollment */}
-          <section className="rounded-2xl bg-white border border-stone-200 p-3 space-y-2">
-            <h4 className="font-bold text-stone-900 uppercase tracking-wide text-[11px]">
-              Primary-Speaker Gate (Heuristic)
-            </h4>
-            <p className="text-stone-600 leading-relaxed">
-              Uses browser DSP (85 Hz high-pass, 7.5 kHz low-pass, compressor, adaptive noise gate)
-              plus a 5-second pitch &amp; spectral-band fingerprint. This is heuristic separation,
-              not a neural source-separation model.
-            </p>
-            <div className="flex items-center gap-2 pt-1">
-              <button
-                type="button"
-                disabled={enrolling}
-                onClick={handleEnrollVoice}
-                className="min-h-[40px] flex-1 flex items-center justify-center gap-1.5 rounded-xl bg-indigo-900 text-white font-bold disabled:opacity-50"
-              >
-                <Mic className="w-4 h-4" />
-                {enrolling
-                  ? "Recording 5s..."
-                  : member.voice_profile
-                    ? "Re-enroll 5s Voice Profile"
-                    : "Enroll 5s Voice Profile"}
-              </button>
-              {member.voice_profile && (
-                <button
-                  type="button"
-                  onClick={handleClearVoice}
-                  className="min-h-[40px] px-3 rounded-xl border border-stone-300 text-stone-700 font-semibold"
-                >
-                  Clear
-                </button>
-              )}
-            </div>
-            {enrollMsg && <p className="text-indigo-800 font-medium">{enrollMsg}</p>}
-          </section>
-
-          {/* Hands-free & wake word */}
-          <section className="rounded-2xl bg-white border border-stone-200 p-3 space-y-2.5">
+          {/* Hands-free loop */}
+          <section className="rounded-2xl bg-white border border-stone-200 p-3">
             <label className="flex items-center justify-between gap-3 cursor-pointer">
               <div>
                 <div className="font-semibold text-stone-900">Hands-free conversation loop</div>
@@ -215,65 +167,77 @@ export function SettingsModal({
                 className="w-5 h-5 accent-saffron-600"
               />
             </label>
+          </section>
 
-            <label className="flex items-center justify-between gap-3 pt-2 border-t border-stone-100 cursor-pointer">
-              <div>
-                <div className="font-semibold text-stone-900">
-                  Wake word (&quot;Karigan&quot; / &quot;கரிகன்&quot; / &quot;करीगन&quot;)
-                </div>
-                <div className="text-stone-500">
-                  Off by default — wake words can miss in noisy workshops.
-                </div>
+          {/* Default measurement unit (Leader-only) */}
+          {member.role === "leader" && (
+            <section className="rounded-2xl bg-white border border-stone-200 p-3 space-y-2">
+              <div className="font-semibold text-stone-900">{ui.defaultUnit}</div>
+              <div className="grid grid-cols-5 gap-1.5">
+                {(["in", "cm", "ft", "m", "mm"] as MeasurementUnit[]).map((u) => (
+                  <button
+                    key={u}
+                    type="button"
+                    onClick={() => onUnitChange(u)}
+                    className={`min-h-[38px] rounded-xl font-bold border ${
+                      workshop.default_unit === u
+                        ? "bg-indigo-900 text-white border-indigo-900"
+                        : "bg-stone-50 text-stone-700 border-stone-200"
+                    }`}
+                  >
+                    {u}
+                  </button>
+                ))}
               </div>
-              <input
-                type="checkbox"
-                checked={wakeWordEnabled}
-                onChange={(e) => onToggleWakeWord(e.target.checked)}
-                className="w-5 h-5 accent-saffron-600"
-              />
-            </label>
-          </section>
+            </section>
+          )}
 
-          {/* Default measurement unit */}
-          <section className="rounded-2xl bg-white border border-stone-200 p-3 space-y-2">
-            <div className="font-semibold text-stone-900">Workshop Default Measurement Unit</div>
-            <div className="grid grid-cols-5 gap-1.5">
-              {(["in", "cm", "ft", "m", "mm"] as MeasurementUnit[]).map((u) => (
+          {/* Demo sandbox reset OR Sign Out */}
+          {isDemo ? (
+            <section className="rounded-2xl bg-rose-50 border border-rose-200 p-3 space-y-2">
+              <div className="flex items-center gap-1.5 font-bold text-rose-900">
+                <ShieldAlert className="w-4 h-4" />
+                <span>Demo Sandbox Controls</span>
+              </div>
+              <p className="text-rose-800/80">
+                Changes stay inside your temporary demo session and never affect real workshops.
+              </p>
+              <div className="grid grid-cols-2 gap-2">
                 <button
-                  key={u}
                   type="button"
-                  onClick={() => onUnitChange(u)}
-                  className={`min-h-[38px] rounded-xl font-bold border ${
-                    workshop.default_unit === u
-                      ? "bg-indigo-900 text-white border-indigo-900"
-                      : "bg-stone-50 text-stone-700 border-stone-200"
-                  }`}
+                  disabled={resetting}
+                  onClick={handleReset}
+                  className="min-h-[40px] flex items-center justify-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold disabled:opacity-50"
                 >
-                  {u}
+                  <RotateCcw className="w-4 h-4" />
+                  {resetting ? "Resetting..." : "Reset Demo"}
                 </button>
-              ))}
-            </div>
-          </section>
-
-          {/* Reset demo data */}
-          <section className="rounded-2xl bg-rose-50 border border-rose-200 p-3 space-y-2">
-            <div className="flex items-center gap-1.5 font-bold text-rose-900">
-              <ShieldAlert className="w-4 h-4" />
-              <span>Demo Data Reset</span>
-            </div>
-            <p className="text-rose-800/80">
-              Restores all 5 workshops, seeded orders, tasks, and clears chat history.
-            </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onExitDemo();
+                  }}
+                  className="min-h-[40px] flex items-center justify-center gap-1.5 rounded-xl bg-white border border-stone-300 text-stone-800 font-bold"
+                >
+                  <LogOut className="w-4 h-4" />
+                  {ui.exitDemo}
+                </button>
+              </div>
+            </section>
+          ) : (
             <button
               type="button"
-              disabled={resetting}
-              onClick={handleReset}
-              className="min-h-[40px] w-full flex items-center justify-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold disabled:opacity-50"
+              onClick={() => {
+                onClose();
+                void onSignOut();
+              }}
+              className="w-full min-h-[44px] flex items-center justify-center gap-2 rounded-2xl bg-white border border-stone-300 hover:bg-stone-100 text-stone-800 font-bold"
             >
-              <RotateCcw className="w-4 h-4" />
-              {resetting ? "Resetting..." : "Reset Demo Data"}
+              <LogOut className="w-4 h-4" />
+              <span>{ui.signOut}</span>
             </button>
-          </section>
+          )}
         </div>
       </div>
     </div>
