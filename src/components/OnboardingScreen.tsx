@@ -68,8 +68,8 @@ export function OnboardingScreen({
   };
 
   return (
-    <div className="flex-1 flex flex-col bg-[#faf7f2]">
-      <header className="sticky top-0 z-30 bg-indigo-900 text-white px-5 pt-7 pb-5 rounded-b-3xl shadow-md">
+    <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-[#faf7f2]">
+      <header className="sticky top-0 z-30 shrink-0 bg-indigo-900 text-white px-5 pt-7 pb-5 rounded-b-3xl shadow-md">
         <div className="flex items-center justify-between">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-widest text-saffron-500">
@@ -90,7 +90,7 @@ export function OnboardingScreen({
         </p>
       </header>
 
-      <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto px-4 py-5 space-y-4">
+      <form onSubmit={handleSubmit} className="min-h-0 flex-1 overflow-y-auto px-4 py-5 space-y-4">
         <section className="rounded-2xl bg-white border border-stone-200 p-4 space-y-3">
           <div>
             <label className="block text-xs font-semibold text-stone-700 mb-1">{ui.leaderName}</label>

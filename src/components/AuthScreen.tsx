@@ -140,8 +140,8 @@ export function AuthScreen({
   };
 
   return (
-    <div className="flex-1 flex flex-col bg-[#faf7f2]">
-      <header className="sticky top-0 z-30 bg-gradient-to-br from-indigo-950 via-indigo-900 to-indigo-800 text-white px-5 pt-9 pb-7 rounded-b-3xl shadow-lg">
+    <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-[#faf7f2]">
+      <header className="sticky top-0 z-30 shrink-0 bg-gradient-to-br from-indigo-950 via-indigo-900 to-indigo-800 text-white px-5 pt-9 pb-7 rounded-b-3xl shadow-lg">
         <div className="flex items-center justify-between">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-widest text-saffron-400">
@@ -173,7 +173,7 @@ export function AuthScreen({
         </div>
       </header>
 
-      <main className="flex-1 px-5 py-6 flex flex-col justify-between gap-5">
+      <main className="min-h-0 flex-1 overflow-y-auto px-5 py-6 flex flex-col justify-between gap-5">
         <div className="space-y-4">
           <section className="rounded-2xl bg-white border border-stone-200 p-5 shadow-sm space-y-4">
             <div className="flex items-center gap-3">

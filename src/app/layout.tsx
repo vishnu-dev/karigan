@@ -27,8 +27,8 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body className="min-h-dvh flex justify-center bg-[#e7e0d4]">
-        <div className="w-full max-w-[460px] md:max-w-[680px] min-h-dvh bg-[#faf7f2] shadow-2xl flex flex-col relative overflow-x-hidden">
+      <body className="h-dvh overflow-hidden flex justify-center bg-[#e7e0d4]">
+        <div className="w-full max-w-[460px] md:max-w-[680px] h-dvh overflow-hidden bg-[#faf7f2] shadow-2xl flex flex-col relative">
           {children}
         </div>
       </body>
