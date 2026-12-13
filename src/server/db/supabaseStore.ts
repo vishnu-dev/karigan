@@ -198,11 +198,13 @@ export class SupabaseStore implements KariganStore {
   async getMemberByPhone(phoneE164: string): Promise<Member | null> {
     const norm = normalizePhoneE164(phoneE164);
     if (!norm) return null;
+    const withoutPlus = norm.replace(/^\+/, "");
     const { data, error } = await this.client
       .from("members")
       .select("id, workshop_id, team_id, auth_user_id, phone, name, aliases, role, language, is_active")
-      .eq("phone", norm)
+      .in("phone", [norm, withoutPlus])
       .eq("is_active", true)
+      .limit(1)
       .maybeSingle();
     if (error) throw new Error(error.message);
     return data ? this.mapMember(data) : null;

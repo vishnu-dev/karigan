@@ -95,4 +95,34 @@ describe("MVP Production Hardening", () => {
     expect(isSupportedAudioMime("audio/mp4")).toBe(true);
     expect(isSupportedAudioMime("application/javascript")).toBe(false);
   });
+
+  it("matches pre-added worker added as 919554433221 when they sign in", async () => {
+    const store = new MemoryStore(false);
+    const { workshop } = await store.createWorkshopWithLeader({
+      name: "Sri Murugan Tailors",
+      city: "Chennai",
+      trade: "tailoring",
+      defaultLanguage: "ta",
+      defaultUnit: "in",
+      leaderName: "Murugan",
+      leaderPhone: "9840011101",
+      leaderAuthUserId: "auth-leader-1",
+    });
+
+    const added = await store.createMember({
+      workshopId: workshop.id,
+      name: "Ramesh",
+      phone: "919554433221",
+      role: "worker",
+      language: "ta",
+    });
+    expect(added.phone).toBe("+919554433221");
+
+    const found = await store.getMemberByPhone("9554433221");
+    expect(found?.id).toBe(added.id);
+    expect(found?.workshop_id).toBe(workshop.id);
+
+    const linked = await store.linkMemberAuthUser(added.id, "auth-worker-1");
+    expect(linked?.auth_user_id).toBe("auth-worker-1");
+  });
 });

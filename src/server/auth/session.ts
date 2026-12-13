@@ -98,9 +98,15 @@ export async function resolveSession(req: NextRequest): Promise<ResolvedSession>
   }
 
   const store = getProductionStore();
+  const emailPhone =
+    user.email && user.email.endsWith("@phone.karigan.local")
+      ? user.email.split("@")[0]
+      : null;
   const rawPhone =
-    user.phone ??
-    (typeof user.user_metadata?.phone === "string" ? user.user_metadata.phone : null);
+    (user.phone && user.phone.trim()) ||
+    (typeof user.user_metadata?.phone === "string" && user.user_metadata.phone.trim()) ||
+    emailPhone ||
+    null;
   const phone = normalizePhoneE164(rawPhone);
 
   // Match by auth_user_id first; if worker was pre-added by leader via phone, auto-link!
