@@ -11,6 +11,7 @@ import {
   Radio,
   Send,
   Settings,
+  Sparkles,
   Square,
   UserCheck,
   Users,
@@ -18,6 +19,7 @@ import {
   WifiOff,
 } from "lucide-react";
 import { buildApiHeaders, type DemoContextHeaders } from "@/client/api";
+import { startGeminiLiveSession, type GeminiLiveHandle } from "@/client/audio/geminiLive";
 import { isMicAvailable } from "@/client/audio/pipeline";
 import { isWebSpeechSupported, startListening, type ListenHandle } from "@/client/audio/stt";
 import { speakText, stopSpeaking } from "@/client/audio/tts";
@@ -43,6 +45,8 @@ export interface HealthInfo {
   status?: "ok" | "degraded";
   db?: boolean;
   supabaseConfigured?: boolean;
+  voiceEngine?: "gemini" | "sarvam" | "browser";
+  liveEnabled?: boolean;
   sarvam: boolean;
   gemini: boolean;
   sttModel: string;
@@ -92,15 +96,21 @@ export function ChatScreen({
   const [textOpen, setTextOpen] = useState(false);
   const [draftText, setDraftText] = useState("");
   const [handsFree, setHandsFree] = useState(false);
-  const [ttsSpeaker, setTtsSpeaker] = useState(health.defaultSpeaker || "priya");
+  const [liveActive, setLiveActive] = useState(false);
+  const [ttsSpeaker, setTtsSpeaker] = useState(health.defaultSpeaker || "Kore");
   const [notice, setNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [forceBrowserStt, setForceBrowserStt] = useState(false);
   const [online, setOnline] = useState(true);
 
+  const cloudVoiceEnabled =
+    (health.voiceEngine ? health.voiceEngine !== "browser" : health.sarvam || health.gemini) &&
+    !forceBrowserStt;
+
   const [drawer, setDrawer] = useState<"none" | "orders" | "team" | "customers" | "settings" | "demo">("none");
 
   const listenRef = useRef<ListenHandle | null>(null);
+  const liveRef = useRef<GeminiLiveHandle | null>(null);
   const feedEndRef = useRef<HTMLDivElement | null>(null);
   const handsFreeRef = useRef(handsFree);
   handsFreeRef.current = handsFree;
@@ -125,11 +135,11 @@ export function ChatScreen({
     if (!check.ok) {
       setNotice(check.reason ?? "Microphone unavailable — using text input.");
       setTextOpen(true);
-    } else if ((!health.sarvam || forceBrowserStt) && !isWebSpeechSupported()) {
+    } else if (!cloudVoiceEnabled && !isWebSpeechSupported()) {
       setNotice("Browser speech recognition is unavailable here. Use text input.");
       setTextOpen(true);
     }
-  }, [health.sarvam, forceBrowserStt]);
+  }, [cloudVoiceEnabled]);
 
   const loadMessages = useCallback(
     async (demoOverride?: DemoContextHeaders | null) => {
@@ -178,6 +188,7 @@ export function ChatScreen({
     void loadMessages();
     return () => {
       listenRef.current?.stop();
+      liveRef.current?.stop();
       stopSpeaking();
     };
   }, [member.id, loadMessages]);
@@ -194,7 +205,7 @@ export function ChatScreen({
       void speakText({
         text,
         lang,
-        sarvamEnabled: health.sarvam && !forceBrowserStt,
+        cloudTtsEnabled: cloudVoiceEnabled,
         speaker: ttsSpeaker,
         demoSessionId: demo?.demoSessionId,
         onStart: () => setPhase("speaking"),
@@ -202,7 +213,7 @@ export function ChatScreen({
         onNotice: (msg) => setNotice(msg),
       });
     },
-    [health.sarvam, forceBrowserStt, ttsSpeaker, demo?.demoSessionId],
+    [cloudVoiceEnabled, ttsSpeaker, demo?.demoSessionId],
   );
 
   const sendUtterance = useCallback(
@@ -264,7 +275,7 @@ export function ChatScreen({
           void speakText({
             text: data.text,
             lang: data.language ?? member.language,
-            sarvamEnabled: health.sarvam && !forceBrowserStt,
+            cloudTtsEnabled: cloudVoiceEnabled,
             speaker: ttsSpeaker,
             demoSessionId: activeDemo?.demoSessionId,
             onStart: () => setPhase("speaking"),
@@ -290,8 +301,7 @@ export function ChatScreen({
       ui.offlineBanner,
       demo,
       member.language,
-      health.sarvam,
-      forceBrowserStt,
+      cloudVoiceEnabled,
       ttsSpeaker,
       loadMessages,
       onMemberUpdated,
@@ -305,7 +315,7 @@ export function ChatScreen({
     listenRef.current?.stop();
 
     listenRef.current = startListening({
-      sarvamEnabled: health.sarvam && !forceBrowserStt,
+      cloudSttEnabled: cloudVoiceEnabled,
       lang: member.language,
       demoSessionId: demo?.demoSessionId,
       onLevel: (lvl) => setLevel(lvl),
@@ -339,9 +349,54 @@ export function ChatScreen({
         }
       },
     });
-  }, [health.sarvam, forceBrowserStt, member.language, demo?.demoSessionId, sendUtterance]);
+  }, [cloudVoiceEnabled, member.language, demo?.demoSessionId, sendUtterance]);
 
   beginListeningRef.current = beginListening;
+
+  const handleToggleLive = useCallback(async () => {
+    if (liveActive) {
+      liveRef.current?.stop();
+      liveRef.current = null;
+      setLiveActive(false);
+      setPhase("idle");
+      return;
+    }
+
+    listenRef.current?.stop();
+    stopSpeaking();
+    setErrorMsg(null);
+    setLiveActive(true);
+    setPhase("listening");
+
+    liveRef.current = await startGeminiLiveSession({
+      voice: ttsSpeaker,
+      demo,
+      onStateChange: (st) => setPhase(st),
+      onLevel: (lvl) => setLevel(lvl),
+      onUserTranscript: (txt) => setInterim(txt),
+      onToolUtterance: async (utteranceText) => {
+        setInterim("");
+        const res = await fetch("/api/chat", {
+          method: "POST",
+          headers: buildApiHeaders(demo, { "Content-Type": "application/json" }),
+          body: JSON.stringify({ text: utteranceText, engine: "gemini-live", confidence: 0.96 }),
+        });
+        const data = (await res.json().catch(() => ({}))) as { text?: string; error?: string };
+        await loadMessages(demo);
+        return data.text ?? data.error ?? "Done.";
+      },
+      onError: (msg) => {
+        setErrorMsg(msg);
+        setLiveActive(false);
+        setPhase("idle");
+      },
+      onClose: () => {
+        setLiveActive(false);
+        setPhase("idle");
+        setInterim("");
+      },
+    });
+  }, [liveActive, ttsSpeaker, demo, loadMessages]);
 
   const handleMicTap = () => {
     if (phase === "listening") {
@@ -514,6 +569,20 @@ export function ChatScreen({
             <UserCheck className="w-3.5 h-3.5" />
             {ui.customers}
           </button>
+          {health.liveEnabled && (
+            <button
+              type="button"
+              onClick={() => void handleToggleLive()}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 transition-colors ${
+                liveActive
+                  ? "bg-rose-500 text-white animate-pulse"
+                  : "bg-emerald-500/25 hover:bg-emerald-500/35 text-emerald-100 border border-emerald-400/30"
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              {liveActive ? "Live On (Tap to Stop)" : "Live Voice"}
+            </button>
+          )}
           {isDemo && (
             <button
               type="button"

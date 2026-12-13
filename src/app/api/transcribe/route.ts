@@ -2,17 +2,22 @@ import { NextRequest, NextResponse } from "next/server";
 import { isActiveSession, resolveSession } from "@/server/auth/session";
 import { getTodayIso } from "@/server/nlu/dates";
 import { checkRateLimit, getClientIp } from "@/server/security/rateLimit";
+import { isGeminiSpeechEnabled, transcribeAudioWithGemini } from "@/server/speech/geminiSpeech";
 import {
   isSarvamEnabled,
   isSupportedAudioMime,
   mapSarvamError,
   MAX_AUDIO_UPLOAD_BYTES,
-  transcribeAudio,
+  transcribeAudio as transcribeWithSarvam,
 } from "@/server/speech/sarvam";
 import type { Lang } from "@/shared/types";
 
 export async function POST(req: NextRequest) {
-  if (!isSarvamEnabled()) {
+  const preferSarvam = process.env.VOICE_PROVIDER?.trim().toLowerCase() === "sarvam" && isSarvamEnabled();
+  const useGemini = !preferSarvam && isGeminiSpeechEnabled();
+  const useSarvam = !useGemini && isSarvamEnabled();
+
+  if (!useGemini && !useSarvam) {
     return NextResponse.json({ error: "Cloud speech unavailable", fallbackToBrowser: true }, { status: 503 });
   }
 
@@ -55,15 +60,26 @@ export async function POST(req: NextRequest) {
     }
 
     const keyterms = await session.store.getWorkshopKeyterms(session.workshop.id);
-    const result = await transcribeAudio(audio, lang, keyterms);
+    const result = useGemini
+      ? await transcribeAudioWithGemini(audio, lang, keyterms)
+      : await transcribeWithSarvam(audio, lang, keyterms);
+
     await session.store.incrementDailyUsage(session.workshop.id, todayIso, "stt");
-    return NextResponse.json(result);
+    return NextResponse.json({ ...result, engine: useGemini ? "gemini" : "sarvam" });
   } catch (err) {
-    const mapped = mapSarvamError(err);
-    console.error(JSON.stringify({ level: "error", component: "api.transcribe", status: mapped.status, message: mapped.message }));
+    if (useSarvam) {
+      const mapped = mapSarvamError(err);
+      console.error(JSON.stringify({ level: "error", component: "api.transcribe", status: mapped.status, message: mapped.message }));
+      return NextResponse.json(
+        { error: mapped.message, fallbackToBrowser: mapped.fallbackToBrowser },
+        { status: mapped.status },
+      );
+    }
+    const msg = err instanceof Error ? err.message : "Transcription failed";
+    console.error(JSON.stringify({ level: "error", component: "api.transcribe.gemini", message: msg }));
     return NextResponse.json(
-      { error: mapped.message, fallbackToBrowser: mapped.fallbackToBrowser },
-      { status: mapped.status },
+      { error: "Gemini STT temporarily unavailable — fell back to browser", fallbackToBrowser: true },
+      { status: 502 },
     );
   }
 }

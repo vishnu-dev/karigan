@@ -23,7 +23,15 @@ export function SettingsModal({
 }: {
   workshop: Workshop;
   member: Member;
-  health: { sarvam: boolean; gemini: boolean; speakers: string[]; sttModel: string; ttsModel: string };
+  health: {
+    voiceEngine?: "gemini" | "sarvam" | "browser";
+    liveEnabled?: boolean;
+    sarvam: boolean;
+    gemini: boolean;
+    speakers: string[];
+    sttModel: string;
+    ttsModel: string;
+  };
   usage: UsageQuotaInfo | null;
   isDemo: boolean;
   handsFree: boolean;
@@ -99,17 +107,21 @@ export function SettingsModal({
               <div>
                 <div className="font-semibold text-stone-800">Speech-to-Text &amp; TTS</div>
                 <div className="text-stone-500">
-                  {health.sarvam
-                    ? `Sarvam ${health.sttModel} (codemix) + ${health.ttsModel}`
-                    : "Using browser speech recognition and voices (fallback)"}
+                  {health.voiceEngine === "gemini"
+                    ? `Gemini ${health.sttModel} + ${health.ttsModel}${health.liveEnabled ? " + Live API" : ""}`
+                    : health.voiceEngine === "sarvam"
+                      ? `Sarvam ${health.sttModel} + ${health.ttsModel}`
+                      : "Using browser speech recognition and voices (fallback)"}
                 </div>
               </div>
               <span
                 className={`px-2 py-0.5 rounded-full font-bold shrink-0 ${
-                  health.sarvam ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"
+                  health.voiceEngine && health.voiceEngine !== "browser"
+                    ? "bg-emerald-100 text-emerald-800"
+                    : "bg-amber-100 text-amber-800"
                 }`}
               >
-                {health.sarvam ? "Sarvam" : "Fallback"}
+                {health.voiceEngine === "gemini" ? "Gemini" : health.voiceEngine === "sarvam" ? "Sarvam" : "Fallback"}
               </span>
             </div>
 
@@ -131,10 +143,10 @@ export function SettingsModal({
               </span>
             </div>
 
-            {health.sarvam && health.speakers.length > 0 && (
+            {health.voiceEngine && health.voiceEngine !== "browser" && health.speakers.length > 0 && (
               <div className="pt-2 border-t border-stone-100">
                 <label className="block font-semibold text-stone-800 mb-1">
-                  Sarvam TTS Voice
+                  {health.voiceEngine === "gemini" ? "Gemini Voice" : "Sarvam TTS Voice"}
                 </label>
                 <select
                   value={ttsSpeaker}

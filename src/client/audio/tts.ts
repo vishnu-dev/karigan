@@ -21,7 +21,7 @@ export function stopSpeaking(): void {
 export async function speakText(opts: {
   text: string;
   lang: Lang;
-  sarvamEnabled: boolean;
+  cloudTtsEnabled: boolean;
   speaker?: string;
   demoSessionId?: string | null;
   onStart?: () => void;
@@ -34,7 +34,7 @@ export async function speakText(opts: {
     return;
   }
 
-  if (opts.sarvamEnabled) {
+  if (opts.cloudTtsEnabled) {
     try {
       const cacheKey = `${opts.lang}:${opts.speaker ?? "default"}:${opts.text.slice(0, 200)}`;
       let url = ttsCache.get(cacheKey);

@@ -7,7 +7,7 @@ import { startVad } from "./vad";
 export interface SttResult {
   text: string;
   confidence: number;
-  engine: "sarvam" | "webspeech";
+  engine: "gemini" | "sarvam" | "webspeech";
   snrDb?: number;
   notice?: string;
 }
@@ -80,7 +80,7 @@ export interface ListenHandle {
 }
 
 export function startListening(opts: {
-  sarvamEnabled: boolean;
+  cloudSttEnabled: boolean;
   lang: Lang;
   demoSessionId?: string | null;
   onLevel: (level: number) => void;
@@ -98,8 +98,8 @@ export function startListening(opts: {
     return { stop: () => {} };
   }
 
-  // Sarvam mode: DSP + VAD + MediaRecorder -> /api/transcribe
-  if (opts.sarvamEnabled && typeof MediaRecorder !== "undefined") {
+  // Cloud STT mode (Gemini or Sarvam): DSP + VAD + MediaRecorder -> /api/transcribe
+  if (opts.cloudSttEnabled && typeof MediaRecorder !== "undefined") {
     let cancelled = false;
     let stopInner: (() => void) | null = null;
 
@@ -152,6 +152,7 @@ export function startListening(opts: {
             const data = (await res.json().catch(() => ({}))) as {
               text?: string;
               languageProb?: number | null;
+              engine?: "gemini" | "sarvam";
               error?: string;
               fallbackToBrowser?: boolean;
             };
@@ -164,7 +165,7 @@ export function startListening(opts: {
               return;
             }
             const transcript = (data.text ?? "").trim();
-            const langProb = data.languageProb ?? 0.85;
+            const langProb = data.languageProb ?? 0.88;
             const snrPenalty = finalSnr < 5 ? 0.35 : 0;
             const lenPenalty = transcript.length < 2 ? 0.5 : 0;
             const confidence = Math.max(0.1, Math.min(1, langProb - snrPenalty - lenPenalty));
@@ -172,7 +173,7 @@ export function startListening(opts: {
             opts.onResult({
               text: transcript,
               confidence,
-              engine: "sarvam",
+              engine: data.engine ?? "gemini",
               snrDb: finalSnr,
             });
           } catch {

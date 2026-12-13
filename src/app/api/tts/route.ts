@@ -4,10 +4,15 @@ import { isActiveSession, resolveSession } from "@/server/auth/session";
 import { getTodayIso } from "@/server/nlu/dates";
 import { checkRateLimit, getClientIp } from "@/server/security/rateLimit";
 import {
+  isGeminiSpeechEnabled,
+  isValidGeminiVoice,
+  synthesizeSpeechWithGemini,
+} from "@/server/speech/geminiSpeech";
+import {
   isSarvamEnabled,
   isValidSarvamSpeaker,
   mapSarvamError,
-  synthesizeSpeech,
+  synthesizeSpeech as synthesizeWithSarvam,
 } from "@/server/speech/sarvam";
 
 const TtsSchema = z.object({
@@ -17,7 +22,11 @@ const TtsSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
-  if (!isSarvamEnabled()) {
+  const preferSarvam = process.env.VOICE_PROVIDER?.trim().toLowerCase() === "sarvam" && isSarvamEnabled();
+  const useGemini = !preferSarvam && isGeminiSpeechEnabled();
+  const useSarvam = !useGemini && isSarvamEnabled();
+
+  if (!useGemini && !useSarvam) {
     return NextResponse.json({ error: "Cloud TTS unavailable", fallbackToBrowser: true }, { status: 503 });
   }
 
@@ -46,10 +55,26 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = TtsSchema.parse(await req.json());
+
+    if (useGemini) {
+      if (body.speaker && !isValidGeminiVoice(body.speaker)) {
+        return NextResponse.json({ error: "Unsupported Gemini voice" }, { status: 400 });
+      }
+      const { audio, contentType } = await synthesizeSpeechWithGemini(body.text, body.lang, body.speaker);
+      await session.store.incrementDailyUsage(session.workshop.id, todayIso, "tts");
+      return new NextResponse(new Uint8Array(audio), {
+        status: 200,
+        headers: {
+          "Content-Type": contentType,
+          "Cache-Control": "private, max-age=300",
+        },
+      });
+    }
+
     if (body.speaker && !isValidSarvamSpeaker(body.speaker)) {
       return NextResponse.json({ error: "Unsupported TTS speaker" }, { status: 400 });
     }
-    const mp3 = await synthesizeSpeech(body.text, body.lang, body.speaker);
+    const mp3 = await synthesizeWithSarvam(body.text, body.lang, body.speaker);
     await session.store.incrementDailyUsage(session.workshop.id, todayIso, "tts");
     return new NextResponse(new Uint8Array(mp3), {
       status: 200,
@@ -59,11 +84,19 @@ export async function POST(req: NextRequest) {
       },
     });
   } catch (err) {
-    const mapped = mapSarvamError(err);
-    console.error(JSON.stringify({ level: "error", component: "api.tts", status: mapped.status, message: mapped.message }));
+    if (useSarvam) {
+      const mapped = mapSarvamError(err);
+      console.error(JSON.stringify({ level: "error", component: "api.tts", status: mapped.status, message: mapped.message }));
+      return NextResponse.json(
+        { error: mapped.message, fallbackToBrowser: mapped.fallbackToBrowser },
+        { status: mapped.status },
+      );
+    }
+    const msg = err instanceof Error ? err.message : "TTS failed";
+    console.error(JSON.stringify({ level: "error", component: "api.tts.gemini", message: msg }));
     return NextResponse.json(
-      { error: mapped.message, fallbackToBrowser: mapped.fallbackToBrowser },
-      { status: mapped.status },
+      { error: "Gemini TTS temporarily unavailable — fell back to browser", fallbackToBrowser: true },
+      { status: 502 },
     );
   }
 }
